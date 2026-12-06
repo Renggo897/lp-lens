@@ -115,6 +115,7 @@ async function loadPool(address) {
     return;
   }
   currentPool = data.pool;
+  history.replaceState(null, '', '#pool=' + address);
   currentAnalysis = data.analysis;
   currentHealth = data.health || null;
   currentTokenInfo = data.tokenInfo || null;
@@ -154,6 +155,7 @@ function renderDashboard() {
 
   renderHealth();
   renderWatchRow();
+  renderShareRow();
   renderEntryPanel();
   renderScenarios();
 
@@ -597,8 +599,9 @@ function renderCompare(dangerCount) {
       const danger = p.risk.some((f) => f.level === 'danger');
       let best = '';
       if (!danger && !bestShown) { best = ' <span class="chip chip-good">best for profile</span>'; bestShown = true; }
+      const vs = p.address !== currentPool.address ? ` <button class="vs-btn" data-addr="${p.address}" title="Compare head-to-head with the loaded pool">VS</button>` : '';
       return `<tr class="clickable${danger ? ' danger-row hidden-danger' : ''}" data-addr="${p.address}" title="${p.risk.map((f) => f.text).join(' · ')}">
-        <td>${p.name} <span class="meta">(${p.dex || ''})</span>${best} ${riskBadges(p.risk)}</td>
+        <td>${p.name} <span class="meta">(${p.dex || ''})</span>${best} ${riskBadges(p.risk)}${vs}</td>
         <td>${fmtUsd(p.tvlUsd)}</td>
         <td>${fmtUsd(p.volumeH24Usd)}</td>
         <td>${(ratio * 100).toFixed(1)}%</td>
@@ -617,8 +620,12 @@ function renderCompare(dangerCount) {
   const tgl = box.querySelector('#show-danger');
   if (tgl) tgl.onchange = () => box.querySelectorAll('.hidden-danger').forEach((r) => r.classList.toggle('danger-show', tgl.checked));
   box.querySelectorAll('tr.clickable').forEach((tr) => {
-    tr.onclick = () => loadPool(tr.dataset.addr);
+    tr.onclick = (e) => {
+      if (e.target.classList && e.target.classList.contains('vs-btn')) return;
+      loadPool(tr.dataset.addr);
+    };
   });
+  box.querySelectorAll('.vs-btn').forEach((b) => { b.onclick = () => runH2H(b.dataset.addr); });
 }
 
 function runSim() {
@@ -845,6 +852,170 @@ async function runWallet() {
 }
 $('#wallet-run').onclick = runWallet;
 $('#wallet-input').addEventListener('keydown', (e) => e.key === 'Enter' && runWallet());
+
+
+
+// --- Verdict card (PNG) ------------------------------------------------------
+// Shareable 1200x630 card drawn from the CURRENT analysis numbers. The label
+// is derived from the data only: fees vs IL, health and risk flags.
+function renderShareRow() {
+  const box = $('#share-row');
+  box.innerHTML = `<div class="watch-row"><button id="share-card-btn">▣ Verdict card (PNG)</button>
+    <span class="hint">A shareable summary card of this pool's numbers, generated locally.</span></div>`;
+  $('#share-card-btn').onclick = openVerdictCard;
+}
+
+function verdictLabel() {
+  const w = currentAnalysis?.windows?.['30d'];
+  const danger = currentPool.risk.some((f) => f.level === 'danger');
+  if (danger) return { text: 'HIGH-RISK FLAGS ACTIVE', color: '#fda4af' };
+  if (currentHealth && currentHealth.status === 'dying') return { text: 'POOL LOOKS DEAD', color: '#fda4af' };
+  if (!w || w.netReturnPct == null) return { text: 'NOT ENOUGH HISTORY', color: '#fcd34d' };
+  if (w.netReturnPct >= 0) return { text: 'FEES BEAT IL (30D)', color: '#6ee7b7' };
+  return { text: 'IL BEAT FEES (30D)', color: '#fcd34d' };
+}
+
+function openVerdictCard() {
+  if (!currentPool || !currentAnalysis) return;
+  const c = $('#card-canvas');
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  // background: theme gradient + glass panels
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#4f46e5'); g.addColorStop(0.5, '#a21caf'); g.addColorStop(1, '#2563eb');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath(); ctx.arc(W - 80, 60, 220, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(60, H - 40, 180, 0, 7); ctx.fill();
+
+  const p = currentPool, w = currentAnalysis.windows['30d'] || {};
+  const v = verdictLabel();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 44px system-ui, sans-serif';
+  ctx.fillText(p.name || 'Pool', 60, 100);
+  ctx.font = '500 24px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  ctx.fillText(`${p.dex || ''} · TVL ${fmtUsd(p.tvlUsd)} · 24h vol ${fmtUsd(p.volumeH24Usd)}`, 60, 140);
+
+  // verdict chip
+  ctx.font = '800 34px system-ui, sans-serif';
+  const vw = ctx.measureText(v.text).width + 56;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.roundRect(60, 170, vw, 58, 29); ctx.fill();
+  ctx.fillStyle = v.color;
+  ctx.fillText(v.text, 88, 210);
+
+  // stat grid
+  const stats = [
+    ['Fee APR (30d est.)', w.feeAprPct != null ? fmtPct(w.feeAprPct, 1) : '—'],
+    ['Net, last 30d', fmtPct(w.netReturnPct)],
+    ['Fees earned (est.)', w.feeReturnPct != null ? '+' + fmtPct(w.feeReturnPct) : '—'],
+    ['Impermanent loss', fmtPct(w.ilPct)],
+    ['Worst IL mid-window', fmtPct(w.worstIlPct)],
+    ['Pool health', currentHealth ? currentHealth.status : '—'],
+  ];
+  ctx.font = '500 20px system-ui, sans-serif';
+  stats.forEach(([k, val], i) => {
+    const x = 60 + (i % 3) * 370, y = 300 + Math.floor(i / 3) * 120;
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.beginPath(); ctx.roundRect(x, y, 340, 96, 16); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.font = '500 18px system-ui, sans-serif';
+    ctx.fillText(k, x + 20, y + 32);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 30px system-ui, sans-serif';
+    ctx.fillText(String(val), x + 20, y + 72);
+  });
+
+  // risk flags line
+  const flags = p.risk.map((f) => f.text).slice(0, 2);
+  ctx.font = '500 17px system-ui, sans-serif';
+  ctx.fillStyle = '#fda4af';
+  flags.forEach((f, i) => ctx.fillText('⚠ ' + f, 60, 560 + i * 24));
+
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = '600 20px system-ui, sans-serif';
+  ctx.fillText('LP Lens · data by CoinGecko · estimates, not financial advice', 60, H - 24);
+  ctx.textAlign = 'right';
+  ctx.fillText(new Date().toISOString().slice(0, 10), W - 60, H - 24);
+  ctx.textAlign = 'left';
+
+  $('#card-modal').classList.remove('hidden');
+  $('#card-download').onclick = () => {
+    const a = document.createElement('a');
+    a.download = `lp-lens-${(p.name || 'pool').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-verdict.png`;
+    a.href = c.toDataURL('image/png');
+    a.click();
+    $('#share-row .hint').textContent = 'Card downloaded.';
+  };
+  $('#card-close').onclick = () => $('#card-modal').classList.add('hidden');
+  $('#card-modal').onclick = (e) => { if (e.target.id === 'card-modal') $('#card-modal').classList.add('hidden'); };
+}
+
+// --- Head-to-head: two pools, same 30d window, same math --------------------
+async function runH2H(otherAddr) {
+  const section = $('#h2h-section');
+  const out = $('#h2h-output');
+  if (!currentPool) return;
+  section.classList.remove('hidden');
+  out.innerHTML = '<p class="hint">Analyzing both pools over the same 30d window…</p>';
+  section.scrollIntoView({ behavior: 'smooth' });
+  try {
+    const fee = (parseFloat($('#fee-input').value) || 0) / 100;
+    const d = await api(`/api/compare2?a=${currentPool.address}&b=${otherAddr}&fee=${fee}`);
+    const A = d.a, B = d.b;
+    const age = (p) => p.createdAt ? Math.max((Date.now() - Date.parse(p.createdAt)) / 86400000, 0) : null;
+    const rows = [];
+    let winsA = 0, winsB = 0;
+    function row(label, va, vb, better /* 'high' | 'low' | null */, fmt) {
+      const f = fmt || ((x) => x == null ? '—' : String(x));
+      let ca = '', cb = '';
+      if (better && va != null && vb != null && va !== vb) {
+        const aWins = better === 'high' ? va > vb : va < vb;
+        ca = aWins ? 'good' : 'bad'; cb = aWins ? 'bad' : 'good';
+        aWins ? winsA++ : winsB++;
+      }
+      rows.push(`<tr><td>${label}</td><td class="${ca}">${f(va)}</td><td class="${cb}">${f(vb)}</td></tr>`);
+    }
+    const wa = A.window30 || {}, wb = B.window30 || {};
+    const danger = (p) => p.risk.filter((f2) => f2.level === 'danger').length;
+    const warns = (p) => p.risk.filter((f2) => f2.level === 'warn').length;
+    row('TVL', A.pool.tvlUsd, B.pool.tvlUsd, 'high', fmtUsd);
+    row('24h volume', A.pool.volumeH24Usd, B.pool.volumeH24Usd, 'high', fmtUsd);
+    row('Pool fee tier', A.pool.feePct, B.pool.feePct, null, (x) => x != null ? x + '%' : '—');
+    row('Fee APR (30d est.)', wa.feeAprPct, wb.feeAprPct, 'high', (x) => fmtPct(x, 1));
+    row('Net return, last 30d', wa.netReturnPct, wb.netReturnPct, 'high', fmtPct);
+    row('Impermanent loss, 30d', wa.ilPct, wb.ilPct, 'high', fmtPct);
+    row('Worst IL mid-window', wa.worstIlPct, wb.worstIlPct, 'high', fmtPct);
+    row('Volatility (ann.)', wa.volAnnPct, wb.volAnnPct, 'low', (x) => fmtPct(x, 0));
+    row('Fees recover worst IL in', wa.breakEvenDays, wb.breakEvenDays, 'low', (x) => x != null ? '~' + x + ' days' : '—');
+    row('Pool age', age(A.pool), age(B.pool), 'high', (x) => x != null ? Math.round(x) + ' days' : '—');
+    row('Pool health', A.health ? A.health.status : null, B.health ? B.health.status : null, null);
+    row('Risk flags (danger / caution)', `${danger(A.pool)} / ${warns(A.pool)}`, `${danger(B.pool)} / ${warns(B.pool)}`, null);
+
+    let verdict;
+    if (danger(A.pool) !== danger(B.pool)) {
+      verdict = danger(A.pool) < danger(B.pool)
+        ? `${A.pool.name} (${A.pool.dex}) — the other pool carries an active high-risk flag.`
+        : `${B.pool.name} (${B.pool.dex}) — the other pool carries an active high-risk flag.`;
+    } else if (winsA !== winsB) {
+      const w = winsA > winsB ? A : B;
+      const n = Math.max(winsA, winsB), tot = winsA + winsB;
+      verdict = `${w.pool.name} (${w.pool.dex}) leads ${n} of ${tot} scored metrics.`;
+    } else {
+      verdict = 'Dead heat on scored metrics — decide on fee tier and range fit.';
+    }
+    out.innerHTML = `
+      <table class="h2h-table">
+        <tr><th></th><th>${A.pool.name} <span class="meta">(${A.pool.dex || ''})</span></th><th>${B.pool.name} <span class="meta">(${B.pool.dex || ''})</span></th></tr>
+        ${rows.join('')}
+      </table>
+      <div class="risk-banner range-verdict"><b>Head-to-head verdict:</b> ${verdict}</div>
+      <p class="hint">Same 30d window and same fee math on both sides. Green won that row. Fee APR uses each pool's own 24h volume/TVL pattern over the window; past volume does not guarantee future fees. A CLMM pool's realized fees also depend on the range you choose — plan it in the range planner.</p>`;
+  } catch (e) {
+    out.innerHTML = `<p class="error">${e.message}</p>`;
+  }
+}
 
 // Market movers: top 5 gainers & losers, 24h. Clicking a coin searches its
 // Solana pools in LP Lens.
