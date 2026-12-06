@@ -528,3 +528,19 @@ footer a { color: #fff; }
 #range-output th:first-child, #range-output td:first-child,
 #wallet-output th:first-child, #wallet-output td:first-child { text-align: left; }
 #range-output th, #wallet-output th { color: var(--muted); font-weight: 600; }
+
+/* head-to-head */
+.vs-btn { margin-left: 6px; padding: 1px 8px; font-size: 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); cursor: pointer; }
+.vs-btn:hover { color: #fff; border-color: #fff; }
+#h2h-section { margin-top: 18px; }
+.h2h-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.h2h-table th, .h2h-table td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.h2h-table th:first-child, .h2h-table td:first-child { text-align: left; }
+.h2h-table th { color: var(--muted); font-weight: 600; }
+
+/* verdict card modal */
+#card-modal { position: fixed; inset: 0; background: rgba(10,8,24,0.75); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+#card-modal.hidden { display: none; }
+#card-modal-inner { max-width: 92vw; }
+#card-canvas { width: min(920px, 92vw); height: auto; border-radius: 16px; box-shadow: 0 12px 48px rgba(0,0,0,0.5); }
+.card-modal-actions { display: flex; gap: 12px; justify-content: center; margin-top: 12px; }
