@@ -66,11 +66,28 @@ function riskBanner(risk) {
   return `<div class="risk-banner"><b>Risk flags (heuristics, not facts):</b><ul>${items}</ul></div>`;
 }
 
+// Static hosting (GitHub Pages) has no /api backend: skip the probe and go
+// straight to the in-browser fallback (fallback.js).
+let STATIC_MODE = location.hostname.endsWith('.github.io');
 async function api(path) {
-  const res = await fetch(path);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+  if (!STATIC_MODE) {
+    let res = null;
+    try {
+      res = await fetch(path);
+    } catch (_) {
+      STATIC_MODE = true; // backend unreachable
+    }
+    if (res && res.ok) return res.json();
+    if (res && !STATIC_MODE) {
+      const data = await res.json().catch(() => ({}));
+      // A static host answers /api/* with a plain 404 page; the real backend
+      // always answers JSON with an error field.
+      if (res.status === 404 && !data.error) STATIC_MODE = true;
+      else throw new Error(data.error || `HTTP ${res.status}`);
+    }
+  }
+  if (window.apiFallback) return window.apiFallback(path);
+  throw new Error('backend unavailable');
 }
 
 async function doSearch() {
