@@ -1,0 +1,41 @@
+{
+ "pools": [
+  {
+   "address": "HWwd82pM8UbLybbBMfCnBKJNikThREAF8nHTh9Jp9g8c",
+   "name": "MONERO / SOL",
+   "dex": "raydium-clmm",
+   "tvlUsd": 1910504030.898,
+   "volumeH24Usd": 3799844.61986994,
+   "feePct": null,
+   "priceChangeH24": 4.7,
+   "createdAt": "2026-12-05T21:51:01Z",
+   "baseToken": "2HeAfXbSTiEhbW4ENtScdwYonXzf1CMt3NJQv4ZVtUg7",
+   "quoteToken": "So11111111111111111111111111111111111111112"
+  },
+  {
+   "address": "Hoa2tCQvUKQQHyPEtopNZw8ME62fBDkekXwwbWvYQTC",
+   "name": "MONERO / SOL",
+   "dex": "raydium-clmm",
+   "tvlUsd": 1761302824.1523,
+   "volumeH24Usd": 3925058.52562219,
+   "feePct": null,
+   "priceChangeH24": 7.11,
+   "createdAt": "2026-12-05T18:53:12Z",
+   "baseToken": "FcpfwbybvnB9eofCdcJtpQBK82FBDxGcAXFUVZGMvvCy",
+   "quoteToken": "So11111111111111111111111111111111111111112"
+  },
+  {
+   "address": "AEEgRhhrLySNQ8mnhjuM14MWH43nKcATSyEZc4QYRnNL",
+   "name": "MONERO / SOL",
+   "dex": "raydium-clmm",
+   "tvlUsd": 1145844720.6773,
+   "volumeH24Usd": 4039029.20856959,
+   "feePct": null,
+   "priceChangeH24": 2.15,
+   "createdAt": "2026-12-06T05:28:02Z",
+   "baseToken": "2CoAgxvvWSwBDYfKoGGThV17DBLV3YgaBE2aXnX8ignJ",
+   "quoteToken": "So11111111111111111111111111111111111111112"
+  }
+ ],
+ "fee": 0.0025
+}
