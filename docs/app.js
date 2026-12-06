@@ -109,9 +109,10 @@ function renderDashboard() {
     if (!w) continue;
     const card = document.createElement('div');
     card.className = 'card';
+    const netCls = w.netReturnPct == null ? '' : w.netReturnPct >= 0 ? 'chip-good' : 'chip-bad';
     card.innerHTML = `
       <h4>Last ${label}</h4>
-      <div class="big ${cls(w.netReturnPct)}">${fmtPct(w.netReturnPct)} net</div>
+      <div class="big ${cls(w.netReturnPct)}">${fmtPct(w.netReturnPct)} net<span class="chip ${netCls}">${w.netReturnPct >= 0 ? '↗' : '↘'} fees ${fmtPct(w.feeReturnPct)}</span></div>
       <dl>
         <dt>Fees earned (est.)</dt><dd class="${cls(w.feeReturnPct)}">+${fmtPct(w.feeReturnPct)}</dd>
         <dt>Impermanent loss</dt><dd class="${cls(w.ilPct)}">${fmtPct(w.ilPct)}</dd>
@@ -130,7 +131,7 @@ function renderDashboard() {
 }
 
 function drawAxes(ctx, w, h, pad) {
-  ctx.strokeStyle = '#2a3242';
+  ctx.strokeStyle = '#333';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(pad, pad);
@@ -150,12 +151,22 @@ function drawPriceChart(series) {
   const x = (i) => pad + (i / (closes.length - 1)) * (w - 2 * pad);
   const y = (v) => h - pad - ((v - min) / (max - min || 1)) * (h - 2 * pad);
   drawAxes(ctx, w, h, pad);
-  ctx.strokeStyle = '#4c8dff';
+  const grad = ctx.createLinearGradient(0, pad, 0, h - pad);
+  grad.addColorStop(0, 'rgba(200,245,66,0.25)');
+  grad.addColorStop(1, 'rgba(200,245,66,0)');
+  ctx.beginPath();
+  closes.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
+  ctx.lineTo(x(closes.length - 1), h - pad);
+  ctx.lineTo(x(0), h - pad);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#c8f542';
   ctx.lineWidth = 2;
   ctx.beginPath();
   closes.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
   ctx.stroke();
-  ctx.fillStyle = '#93a0b5';
+  ctx.fillStyle = '#9a9a9a';
   ctx.font = '11px sans-serif';
   ctx.fillText(max.toPrecision(4), 4, y(max) + 4);
   ctx.fillText(min.toPrecision(4), 4, y(min) + 4);
@@ -183,7 +194,7 @@ function drawIlChart() {
     i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
   }
   ctx.stroke();
-  ctx.fillStyle = '#93a0b5';
+  ctx.fillStyle = '#9a9a9a';
   ctx.font = '11px sans-serif';
   ctx.fillText('-80%', x(0.2) - 8, h - 10);
   ctx.fillText('0%', x(1) - 6, h - 10);
