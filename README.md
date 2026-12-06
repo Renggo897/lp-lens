@@ -12,10 +12,11 @@ Built for the **Long Tail** hackathon (CoinGecko API × Superteam, Dec 1–15
 
 **https://renggo897.github.io/lp-lens/** — hosted free on GitHub Pages. The
 static build talks directly to the free public CoinGecko / GeckoTerminal API
-and free public Solana RPC endpoints from your browser: no API key, no
-backend, no cost. For the full version (server proxy with your own CoinGecko
-key, plus the on-chain Metaplex metadata fallback in the wallet scan), run
-locally as below.
+from your browser: no API key, no backend, no cost. Everything works in the
+static build except the wallet scan, because free public Solana RPCs reject
+direct browser requests now. For the full version (server proxy with your own
+CoinGecko key, the wallet scan, and its on-chain Metaplex metadata fallback),
+run locally as below.
 
 ## What it does
 
