@@ -1,0 +1,88 @@
+{
+ "pool": {
+  "address": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+  "name": "SOL / USDC",
+  "dex": "orca",
+  "tvlUsd": 14001725.6878,
+  "volumeH24Usd": 115175537.331763,
+  "feePct": null,
+  "priceChangeH24": 9.665,
+  "createdAt": "2026-05-01T00:00:06Z",
+  "baseToken": "So11111111111111111111111111111111111111112",
+  "quoteToken": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+ },
+ "analysis": {
+  "tvlUsd": 14001725.6878,
+  "feeTier": 0.0025,
+  "candleCount": 120,
+  "windows": {
+   "7d": {
+    "days": 7,
+    "priceStart": 71.24856737174842,
+    "priceEnd": 60.650850340579396,
+    "priceChangePct": -14.874287893922267,
+    "ilPct": -0.32330431480454,
+    "worstIlPct": -0.6646705029026756,
+    "feeAprPct": 807.5355372433658,
+    "feeReturnPct": 15.486982906037152,
+    "netReturnPct": 15.163678591232612,
+    "volAnnPct": 135.1475924172793,
+    "avgDailyVolumeUsd": 123911135.07541706
+   },
+   "30d": {
+    "days": 30,
+    "priceStart": 89.92481954518254,
+    "priceEnd": 60.650850340579396,
+    "priceChangePct": -32.55382590998084,
+    "ilPct": -1.9080368560458916,
+    "worstIlPct": -2.632523777450002,
+    "feeAprPct": 617.1632722851232,
+    "feeReturnPct": 50.72574840699643,
+    "netReturnPct": 48.817711550950534,
+    "volAnnPct": 85.38658889078661,
+    "avgDailyVolumeUsd": 94699735.26708291
+   },
+   "90d": {
+    "days": 90,
+    "priceStart": 103.67123997535512,
+    "priceEnd": 60.650850340579396,
+    "priceChangePct": -41.49693747755172,
+    "ilPct": -3.4879282532320532,
+    "worstIlPct": -4.4251818823818345,
+    "feeAprPct": 714.5744348099978,
+    "feeReturnPct": 176.1964359805474,
+    "netReturnPct": 172.70850772731535,
+    "volAnnPct": 67.6226900289095,
+    "avgDailyVolumeUsd": 109646851.72300616
+   }
+  },
+  "series": [
+   {
+    "t": 1786233600,
+    "c": 76.05230252647179,
+    "v": 38743282.2587228
+   },
+   {
+    "t": 1786320000,
+    "c": 76.11018936268405,
+    "v": 73016751.81109089
+   },
+   {
+    "t": 1786406400,
+    "c": 76.07150449481034,
+    "v": 64333089.18632309
+   },
+   {
+    "t": 1786492800,
+    "c": 75.43848709037385,
+    "v": 70529031.49052802
+   },
+   {
+    "t": 1786579200,
+    "c": 76.0741037598509,
+    "v": 52787501.98082848
+   },
+   "..."
+  ]
+ }
+}
