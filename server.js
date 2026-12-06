@@ -69,6 +69,10 @@ async function handleApi(req, res, url) {
       const q = (url.searchParams.get('q') || '').trim();
       if (!q) return sendError(res, 400, 'missing q');
       const data = await cg.searchPools(q);
+      // attach risk flags to each result (raw payload otherwise untouched)
+      for (const p of data.data || []) {
+        p.risk = planner.riskForPool(planner.poolSummary(p));
+      }
       return sendJson(res, 200, data);
     }
 
@@ -96,7 +100,8 @@ async function handleApi(req, res, url) {
       const fee = parseFloat(url.searchParams.get('fee') || '0.0025');
       const data = await cg.getTokenPools(parts[2]);
       const pools = (data.data || []).slice(0, 10).map((p) => planner.poolSummary(p));
-      return sendJson(res, 200, { pools, fee });
+      const hidden = pools.filter((p) => p.risk.some((f) => f.level === 'danger')).length;
+      return sendJson(res, 200, { pools, fee, dangerCount: hidden });
     }
 
     sendError(res, 404, 'unknown endpoint');
