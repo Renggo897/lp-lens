@@ -92,6 +92,16 @@
 
   async function walletPositions(addr) {
     if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)) throw new Error('not a valid Solana address');
+    try {
+      return await walletPositionsInner(addr);
+    } catch (e) {
+      // Free public Solana RPCs reject cross-origin browser calls now
+      // (403 with an Origin header). Server-side they still work keyless.
+      throw new Error('Wallet scan needs the full local version: free public Solana RPCs no longer accept direct browser requests. Run the repo locally (node server.js) and the same scan works, keyless, from the server side.');
+    }
+  }
+
+  async function walletPositionsInner(addr) {
     const programs = [
       'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', // SPL Token
       'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', // Token-2022
