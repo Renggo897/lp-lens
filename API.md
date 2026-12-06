@@ -43,6 +43,15 @@ Raw CoinGecko pool payload (single pool). Rarely needed by the UI directly —
 
 ---
 
+## 2b. Market movers
+
+`GET /api/movers`
+
+Response: `{ "gainers": [...5], "losers": [...5], "source": "..." }` with each
+entry `{ name, symbol, price, changePct }` (24h, USD). Global market data, not
+Solana-specific; the UI labels the source. Tapping a coin in the UI searches
+its Solana pools.
+
 ## 3. Pool analysis (the core endpoint)
 
 `GET /api/pools/<poolAddress>/analysis?fee=0.0025`
@@ -76,9 +85,22 @@ Response:
       "90d": { "...": "..." }
     },
     "series": [ { "t": 1786233600, "c": 76.05, "v": 38743282.26 } ]
+  },
+  "health": {
+    "status": "healthy",
+    "volTrendPct": 54.8,
+    "priceTrendPct": -14.3,
+    "zeroVolDays": 0,
+    "flags": []
   }
 }
 ```
+
+- `health` (may be `null` when the pool has under 14 days of candles): pool
+  health from the last 7 daily candles vs the prior 7. `status` is
+  `healthy`, `cooling` (volume down ≥ 50% week over week) or `dying` (≥ 3
+  zero-volume days in the last week). `flags` lists human-readable reasons
+  with levels `info` / `warn` / `danger`.
 
 - `pool.feePct`: the pool's own fee tier in **percent** when CoinGecko knows
   it, otherwise `null` — then the UI should let the user set the fee.
@@ -146,3 +168,25 @@ Example: `examples/compare.json` (trimmed).
 `docs/` contains a working reference frontend that consumes exactly this API.
 It is a stub for testing the data flow — the production UI is being built
 separately and only has to honor this contract.
+
+### GET /api/pools/:address/range?low=&high=&fee=0.0025
+
+CLMM range plan for concentrated-liquidity pools (Orca Whirlpools, Raydium CLMM, Meteora). Volatility is estimated from the pool's own recent daily candles; the fee baseline is the pool's 30d full-range fee APR estimate.
+
+Response: `{ price, sigmaDailyPct, plan }` where `plan` has:
+
+- `inRangeNow` — whether the current price sits inside [low, high]
+- `capitalEfficiency` — fee multiplier vs a full-range position while in range (same multiplier applies to IL/price sensitivity)
+- `widthPct`, `distLowPct`, `distHighPct` — range geometry
+- `pExit7Pct`, `pExit30Pct` — probability (%) the price leaves the range within 7/30 days, assuming a driftless random walk at the pool's recent volatility
+- `medianDaysToExit` — rough median time until the nearer barrier is hit
+- `expectedDaysInRange30`, `fee30dFullPct`, `fee30dClmmPct` — expected 30-day fee return, full range vs this range
+- `verdict` — `{ tone, text }` human-readable assessment
+
+### GET /api/wallet/:address/positions
+
+Read-only wallet scan over free public data (Solana public RPC + CoinGecko). No wallet connection, no signature, no key. Returns SOL balance and the wallet's fungible SPL/Token-2022 holdings (largest 60 balances), priced via CoinGecko when available, with LP tokens flagged from CoinGecko data or on-chain Metaplex metadata. NFT-based CLMM positions (Orca Whirlpools, Raydium CLMM, Meteora DLMM) cannot be read from free public data and are not included; the response's `coverageNote` says so and `solscanUrl` links the wallet on Solscan.
+
+Response: `{ address, solBalance, tokenAccounts, scanned, pricedCount, positions: [{ mint, name, symbol, amount, priceUsd, valueUsd, isLp }], lpCount, lpValueUsd, coverageNote, solscanUrl }`
+
+`SOLANA_RPC` env var overrides the default public RPC endpoints.
