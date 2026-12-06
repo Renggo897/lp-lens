@@ -16,17 +16,17 @@
   async function gt(path) {
     // GeckoTerminal error responses (e.g. 429) carry no CORS headers, so a
     // rate limit surfaces as a failed fetch. Back off and retry twice.
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
       try {
         const res = await fetch(GT + path, { headers: { Accept: 'application/json' } });
         if (res.ok) return res.json();
-        if (res.status !== 429 || attempt === 2) {
+        if (res.status !== 429 || attempt === 3) {
           const err = new Error(`CoinGecko ${res.status}`);
           err.statusCode = res.status === 429 ? 429 : 502;
           throw err;
         }
       } catch (e) {
-        if (attempt === 2 || (e.statusCode && e.statusCode !== 429)) throw e;
+        if (attempt === 3 || (e.statusCode && e.statusCode !== 429)) throw e;
       }
       await sleep(2500 * (attempt + 1));
     }
@@ -272,7 +272,9 @@
           price: candles.length ? candles[candles.length - 1].c : null,
         };
       }
-      const [sa, sb] = await Promise.all([side(a), side(b)]);
+      // sequential: two pools x two calls at once trips the public rate limit
+      const sa = await side(a);
+      const sb = await side(b);
       return { a: sa, b: sb, fee };
     }
 
