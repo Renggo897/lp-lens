@@ -8,6 +8,15 @@ visible.
 Built for the **Long Tail** hackathon (CoinGecko API × Superteam, Dec 1–15
 2026), Trading & Financial Markets track.
 
+## Live demo
+
+**https://renggo897.github.io/lp-lens/** — hosted free on GitHub Pages. The
+static build talks directly to the free public CoinGecko / GeckoTerminal API
+and free public Solana RPC endpoints from your browser: no API key, no
+backend, no cost. For the full version (server proxy with your own CoinGecko
+key, plus the on-chain Metaplex metadata fallback in the wallet scan), run
+locally as below.
+
 ## What it does
 
 - Search any Solana pool or token (21,000+ coins, 51M+ onchain tokens covered
