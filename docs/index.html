@@ -8,8 +8,21 @@
 </head>
 <body>
   <header>
-    <h1>LP Lens</h1>
-    <p class="tagline">Plan a Solana LP position with real numbers: fee income vs impermanent loss, from actual pool history.</p>
+    <div class="header-row">
+      <div>
+        <h1>LP Lens</h1>
+        <p class="tagline">Plan a Solana LP position with real numbers: fee income vs impermanent loss, from actual pool history.</p>
+      </div>
+    </div>
+    <nav id="topnav">
+      <a href="#dashboard">Overview</a>
+      <a href="#compare-section">Pools</a>
+      <a href="#charts-anchor">Analytics</a>
+      <a href="#range-section">Range</a>
+      <a href="#simulator">Simulator</a>
+      <a href="#wallet-section">Wallet</a>
+      <a href="#watchlist-section">Saved</a>
+    </nav>
   </header>
 
   <section id="search-section">
@@ -22,25 +35,68 @@
 
   <section id="dashboard" class="hidden">
     <div id="pool-header"></div>
+    <div id="health-banner"></div>
+    <div id="watch-row"></div>
+    <div id="entry-panel"></div>
 
     <div class="fee-row">
       <label for="fee-input">Pool fee tier (%)</label>
       <input id="fee-input" type="number" step="0.01" min="0" value="0.25" />
+      <div class="fee-presets">
+        <button class="fee-preset" data-fee="0.01">0.01</button>
+        <button class="fee-preset" data-fee="0.05">0.05</button>
+        <button class="fee-preset" data-fee="0.25">0.25</button>
+        <button class="fee-preset" data-fee="0.3">0.30</button>
+        <button class="fee-preset" data-fee="1">1.00</button>
+      </div>
       <button id="fee-apply">Recalculate</button>
-      <span class="hint">Full-range (x·y=k) position assumed for IL.</span>
     </div>
+    <p class="hint" id="clmm-hint"></p>
+    <p class="hint">Cards below assume a full-range (x·y=k) position. Planning a concentrated range? Use the range planner.</p>
 
     <div class="cards" id="window-cards"></div>
 
-    <div class="charts">
+    <div id="range-section">
+      <h3>CLMM range planner</h3>
+      <p class="hint">For concentrated-liquidity pools (Orca Whirlpools, Raydium CLMM, Meteora). Pick a price range; LP Lens estimates the fee boost vs full-range and the odds the price leaves your range, from this pool's own volatility.</p>
+      <div class="sim-row range-row">
+        <label>Range low (USD) <input id="range-low" type="number" min="0" step="any" /></label>
+        <label>Range high (USD) <input id="range-high" type="number" min="0" step="any" /></label>
+        <button id="range-run">Plan range</button>
+      </div>
+      <div class="fee-presets range-presets">
+        <button class="range-preset" data-pct="2">±2%</button>
+        <button class="range-preset" data-pct="5">±5%</button>
+        <button class="range-preset" data-pct="10">±10%</button>
+        <button class="range-preset" data-pct="25">±25%</button>
+        <button class="range-preset" data-pct="50">±50%</button>
+        <span class="hint" id="range-price-hint"></span>
+      </div>
+      <div id="range-output"></div>
+    </div>
+
+    <div class="charts" id="charts-anchor">
       <div class="chart-box">
-        <h3>Pool price (daily close)</h3>
+        <div class="chart-head">
+          <h3>Pool price &amp; trend</h3>
+          <div class="chart-tabs">
+            <button class="chart-tab" data-days="1">24H</button>
+            <button class="chart-tab" data-days="7">7D</button>
+            <button class="chart-tab active" data-days="30">30D</button>
+            <button class="chart-tab" data-days="90">90D</button>
+          </div>
+        </div>
         <canvas id="price-chart" width="640" height="240"></canvas>
       </div>
       <div class="chart-box">
         <h3>IL curve vs price move</h3>
         <canvas id="il-chart" width="640" height="240"></canvas>
       </div>
+    </div>
+
+    <div id="scenario-section">
+      <h3>What-if scenarios (30d)</h3>
+      <div id="scenarios"></div>
     </div>
 
     <div id="simulator">
@@ -59,10 +115,55 @@
       <div id="sim-output"></div>
     </div>
 
+    <div id="swap-cost">
+      <h3>Swap cost check</h3>
+      <div class="sim-row">
+        <label>Swap size (USD) <input id="swap-amount" type="number" min="1" value="1000" /></label>
+        <button id="swap-run">Estimate</button>
+      </div>
+      <div id="swap-output"></div>
+    </div>
+
     <div id="compare-section">
       <h3>Other pools for the base token</h3>
+      <div class="profile-row">
+        <label for="profile-select">Rank for profile:</label>
+        <select id="profile-select">
+          <option value="balanced" selected>Balanced</option>
+          <option value="conservative">Conservative (survival first)</option>
+          <option value="degen">Degen (max fee yield)</option>
+        </select>
+        <span class="hint" id="profile-explainer"></span>
+      </div>
+      <div class="donut-box">
+        <div>
+          <h4>Pool composition by DEX</h4>
+          <canvas id="dex-donut" width="180" height="180"></canvas>
+        </div>
+        <div id="dex-donut-legend"></div>
+      </div>
       <div id="compare-table"></div>
     </div>
+  </section>
+
+  <section id="movers-section">
+    <h3>Market movers · 24h</h3>
+    <div id="movers"></div>
+  </section>
+
+  <section id="wallet-section">
+    <h3>Wallet positions (read-only)</h3>
+    <p class="hint">Paste any Solana address to scan its public balances and fungible LP tokens. No wallet connection, no signature, no key — public data only, free.</p>
+    <div class="search-row">
+      <input id="wallet-input" type="text" placeholder="Solana address (e.g. 9WzD…)" autocomplete="off" spellcheck="false" />
+      <button id="wallet-run">Scan wallet</button>
+    </div>
+    <div id="wallet-output"></div>
+  </section>
+
+  <section id="watchlist-section" class="hidden">
+    <h3>Watchlist</h3>
+    <div id="watchlist"></div>
   </section>
 
   <footer>
