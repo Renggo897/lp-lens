@@ -276,6 +276,34 @@ async function handleApi(req, res, url) {
       });
     }
 
+
+    // GET /api/compare2?a=<addr>&b=<addr>&fee=0.0025
+    // Head-to-head: both pools analyzed over the same 30d window so an LP can
+    // pick a venue with both sides computed the same way.
+    if (parts[1] === 'compare2') {
+      const a = url.searchParams.get('a');
+      const b = url.searchParams.get('b');
+      const fee = parseFloat(url.searchParams.get('fee') || '0.0025');
+      if (!a || !b) return sendError(res, 400, 'need a and b');
+      async function side(addr) {
+        const [pool, ohlcv] = await Promise.all([
+          cg.getPool(addr),
+          cg.getPoolOhlcvDay(addr, 40),
+        ]);
+        const candles = planner.normalizeOhlcv(ohlcv);
+        const tvl = planner.poolTvlUsd(pool);
+        const summary = planner.poolSummary(pool.data);
+        return {
+          pool: summary,
+          window30: planner.analyzeWindow(candles.slice(-31), tvl, fee),
+          health: planner.poolHealth(candles),
+          price: candles.length ? candles[candles.length - 1].c : null,
+        };
+      }
+      const [sa, sb] = await Promise.all([side(a), side(b)]);
+      return sendJson(res, 200, { a: sa, b: sb, fee });
+    }
+
     // GET /api/movers — top 5 gainers & losers, 24h (global market)
     if (parts[1] === 'movers') {
       const data = await cg.getMovers();
