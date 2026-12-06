@@ -25,6 +25,20 @@ Built for the **Long Tail** hackathon (CoinGecko API × Superteam, Dec 1–15
 IL figures assume a full-range constant-product (x·y=k) position. The numbers
 must be right and the risk visible — the tool does not promise profits.
 
+## Risk flags
+
+Long-tail DEX data includes spam and scam pools, so every pool is screened by
+transparent heuristics and labeled in the UI (search results, pool header,
+comparison table):
+
+- **danger** — implausible TVL vs volume (≥ $100M TVL with under 2% daily
+  turnover): likely fake reserves or a spoofed token. Hidden by default in the
+  comparison table behind a "show high-risk pools" toggle.
+- **warn** — extreme turnover (vol/TVL > 15×, possible wash trading), dust
+  pool (< $5K TVL, easy to manipulate), or a very new pool (< 3 / < 14 days).
+
+Flags are heuristics, not verdicts; the UI says so wherever they appear.
+
 ## How CoinGecko API is used
 
 All market data comes from the CoinGecko API's onchain (GeckoTerminal)
