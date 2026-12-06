@@ -62,7 +62,7 @@
     };
   }
 
-  const RPCS = ['https://api.mainnet-beta.solana.com', 'https://solana-rpc.publicnode.com'];
+  const RPCS = ['https://api.mainnet-beta.solana.com', 'https://api.mainnet.solana.com'];
   async function rpc(method, params) {
     let lastErr = null;
     for (const endpoint of RPCS) {
