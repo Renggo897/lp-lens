@@ -22,6 +22,19 @@ function cls(x) {
   return x == null ? '' : x >= 0 ? 'good' : 'bad';
 }
 
+function riskBadges(risk) {
+  if (!risk || !risk.length) return '';
+  return risk
+    .map((f) => `<span class="badge badge-${f.level}" title="${f.text}">⚠ ${f.level === 'danger' ? 'high risk' : 'caution'}</span>`)
+    .join(' ');
+}
+
+function riskBanner(risk) {
+  if (!risk || !risk.length) return '';
+  const items = risk.map((f) => `<li class="${f.level}">${f.text}</li>`).join('');
+  return `<div class="risk-banner"><b>Risk flags (heuristics, not facts):</b><ul>${items}</ul></div>`;
+}
+
 async function api(path) {
   const res = await fetch(path);
   const data = await res.json().catch(() => ({}));
@@ -49,7 +62,7 @@ async function doSearch() {
       const tvl = parseFloat(a.reserve_in_usd || '0');
       const vol = parseFloat(a.volume_usd?.h24 || '0');
       const dex = p.relationships?.dex?.data?.id || '';
-      row.innerHTML = `<div><b>${a.name}</b> <span class="meta">${dex}</span></div>
+      row.innerHTML = `<div><b>${a.name}</b> <span class="meta">${dex}</span> ${riskBadges(p.risk)}</div>
         <div class="meta">TVL ${fmtUsd(tvl)} · 24h vol ${fmtUsd(vol)}</div>`;
       row.onclick = () => loadPool(a.address);
       box.appendChild(row);
@@ -87,7 +100,8 @@ function renderDashboard() {
       <div class="stat"><b class="${cls(p.priceChangeH24)}">${fmtPct(p.priceChangeH24)}</b><span>24h price</span></div>
       <div class="stat"><b>${p.dex || '—'}</b><span>DEX</span></div>
       <div class="stat"><b>${p.createdAt ? p.createdAt.slice(0, 10) : '—'}</b><span>Pool created</span></div>
-    </div>`;
+    </div>
+    ${riskBanner(p.risk)}`;
 
   const cards = $('#window-cards');
   cards.innerHTML = '';
@@ -197,8 +211,9 @@ async function loadCompare() {
       .map((p) => {
         const ratio = p.tvlUsd > 0 ? p.volumeH24Usd / p.tvlUsd : 0;
         const feeApr = p.tvlUsd > 0 ? ((p.volumeH24Usd * (p.feePct != null ? p.feePct / 100 : fee)) / p.tvlUsd) * 365 * 100 : null;
-        return `<tr class="clickable" data-addr="${p.address}">
-          <td>${p.name} <span class="meta">(${p.dex || ''})</span></td>
+        const danger = p.risk.some((f) => f.level === 'danger');
+        return `<tr class="clickable${danger ? ' danger-row hidden-danger' : ''}" data-addr="${p.address}" title="${p.risk.map((f) => f.text).join(' · ')}">
+          <td>${p.name} <span class="meta">(${p.dex || ''})</span> ${riskBadges(p.risk)}</td>
           <td>${fmtUsd(p.tvlUsd)}</td>
           <td>${fmtUsd(p.volumeH24Usd)}</td>
           <td>${(ratio * 100).toFixed(1)}%</td>
@@ -207,9 +222,14 @@ async function loadCompare() {
         </tr>`;
       })
       .join('');
-    box.innerHTML = `<table>
+    const dangerNote = data.dangerCount
+      ? `<label class="show-danger"><input type="checkbox" id="show-danger"> Show ${data.dangerCount} high-risk pool${data.dangerCount > 1 ? 's' : ''} (hidden: likely fake reserves)</label>`
+      : '';
+    box.innerHTML = `${dangerNote}<table>
       <tr><th>Pool</th><th>TVL</th><th>24h vol</th><th>Vol/TVL</th><th>Fee</th><th>Fee APR est.</th></tr>
       ${rows}</table>`;
+    const tgl = box.querySelector('#show-danger');
+    if (tgl) tgl.onchange = () => box.querySelectorAll('.hidden-danger').forEach((r) => r.classList.toggle('danger-show', tgl.checked));
     box.querySelectorAll('tr.clickable').forEach((tr) => {
       tr.onclick = () => loadPool(tr.dataset.addr);
     });
