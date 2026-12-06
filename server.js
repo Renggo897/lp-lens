@@ -179,7 +179,7 @@ async function handleApi(req, res, url) {
       // rate-limits aggressively; SOLANA_RPC env overrides the whole list).
       const RPCS = process.env.SOLANA_RPC
         ? [process.env.SOLANA_RPC]
-        : ['https://api.mainnet-beta.solana.com', 'https://solana-rpc.publicnode.com'];
+        : ['https://api.mainnet-beta.solana.com', 'https://api.mainnet.solana.com'];
       async function rpc(method, params) {
         let lastErr = null;
         for (const endpoint of RPCS) {
