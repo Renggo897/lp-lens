@@ -1,0 +1,13 @@
+{
+  "name": "lp-lens",
+  "version": "0.1.0",
+  "description": "LP position planner for Solana DEX pools. Estimates fee income vs impermanent loss from real volume and price history, powered by the CoinGecko API.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}
