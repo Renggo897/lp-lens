@@ -4,6 +4,37 @@ const $ = (sel) => document.querySelector(sel);
 
 let currentPool = null; // pool summary
 let currentAnalysis = null;
+let currentHealth = null;
+let currentTokenInfo = null;
+let currentSeries24h = [];
+let comparePools = []; // last fetched compare set, re-ranked client-side
+
+// --- Watchlist (localStorage): mark an entry, get exit warnings later ------
+const WATCH_KEY = 'lplens-watch-v1';
+
+function watchList() {
+  try { return JSON.parse(localStorage.getItem(WATCH_KEY)) || []; } catch (_) { return []; }
+}
+
+function saveWatchList(list) {
+  localStorage.setItem(WATCH_KEY, JSON.stringify(list));
+}
+
+function watchEntry(addr) {
+  return watchList().find((w) => w.addr === addr) || null;
+}
+
+function fmtAgo(ts) {
+  const d = (Date.now() - ts) / 86400000;
+  if (d < 1 / 24) return 'just now';
+  if (d < 1) return `${Math.round(d * 24)}h ago`;
+  return `${d.toFixed(1)}d ago`;
+}
+
+function ilFromRatioClient(r) {
+  if (r <= 0) return -1;
+  return (2 * Math.sqrt(r)) / (1 + r) - 1;
+}
 
 function fmtUsd(x) {
   if (x == null || isNaN(x)) return '—';
@@ -73,7 +104,9 @@ async function doSearch() {
 }
 
 async function loadPool(address) {
-  const fee = (parseFloat($('#fee-input').value) || 0) / 100;
+  // clamp the fee tier: 0%..10%, anything else becomes 0
+  const feeRaw = parseFloat($('#fee-input').value);
+  const fee = Math.min(Math.max(isNaN(feeRaw) ? 0 : feeRaw, 0), 10) / 100;
   let data;
   try {
     data = await api(`/api/pools/${address}/analysis?days=90&fee=${fee}`);
@@ -83,6 +116,9 @@ async function loadPool(address) {
   }
   currentPool = data.pool;
   currentAnalysis = data.analysis;
+  currentHealth = data.health || null;
+  currentTokenInfo = data.tokenInfo || null;
+  currentSeries24h = data.series24h || [];
   if (currentPool.feePct != null) $('#fee-input').value = currentPool.feePct;
   renderDashboard();
   $('#dashboard').classList.remove('hidden');
@@ -91,17 +127,35 @@ async function loadPool(address) {
 
 function renderDashboard() {
   const p = currentPool;
+  const series = currentAnalysis.series;
+  const w30 = currentAnalysis.windows['30d'];
+  const traders = p.transactionsH24 && p.transactionsH24.traders != null ? p.transactionsH24.traders : null;
   $('#pool-header').innerHTML = `
+    <div class="crumb">WORKSPACE / POOL OVERVIEW</div>
     <h2>${p.name}</h2>
     <div class="addr">${p.address}</div>
     <div class="stats">
       <div class="stat"><b>${fmtUsd(p.tvlUsd)}</b><span>TVL</span></div>
-      <div class="stat"><b>${fmtUsd(p.volumeH24Usd)}</b><span>24h volume</span></div>
-      <div class="stat"><b class="${cls(p.priceChangeH24)}">${fmtPct(p.priceChangeH24)}</b><span>24h price</span></div>
+      <div class="stat"><b>${fmtUsd(p.volumeH24Usd)}</b><span>24h volume</span><canvas class="spark" id="spark-vol"></canvas></div>
+      <div class="stat"><b class="${cls(p.priceChangeH24)}">${fmtPct(p.priceChangeH24)}</b><span>24h price</span><canvas class="spark" id="spark-price"></canvas></div>
       <div class="stat"><b>${p.dex || '—'}</b><span>DEX</span></div>
       <div class="stat"><b>${p.createdAt ? p.createdAt.slice(0, 10) : '—'}</b><span>Pool created</span></div>
+      <div class="stat"><b>${traders != null ? traders.toLocaleString() : '—'}</b><span>24h traders</span></div>
+      <div class="stat"><b>${w30 && w30.feeAprPct != null ? fmtPct(w30.feeAprPct, 1) : '—'}</b><span>Fee APR (30d est.)</span></div>
     </div>
+    ${tokenTrustHtml(currentTokenInfo)}
     ${riskBanner(p.risk)}`;
+  const clmmDex = (p.dex || '').toLowerCase();
+  $('#clmm-hint').textContent = ['orca', 'meteora', 'raydium'].some((d) => clmmDex.includes(d))
+    ? `${p.dex} pools can be concentrated-liquidity (CLMM): a tight range earns more fees than these full-range estimates, with bigger IL. Plan your range accordingly.`
+    : '';
+  sparkline($('#spark-vol'), series.map((s) => s.v), 'rgba(255,255,255,0.9)');
+  sparkline($('#spark-price'), series.map((s) => s.c), p.priceChangeH24 >= 0 ? '#6ee7b7' : '#fda4af');
+
+  renderHealth();
+  renderWatchRow();
+  renderEntryPanel();
+  renderScenarios();
 
   const cards = $('#window-cards');
   cards.innerHTML = '';
@@ -119,19 +173,251 @@ function renderDashboard() {
         <dt>Worst IL mid-window</dt><dd class="bad">${fmtPct(w.worstIlPct)}</dd>
         <dt>Price move</dt><dd class="${cls(w.priceChangePct)}">${fmtPct(w.priceChangePct)}</dd>
         <dt>Fee APR (est.)</dt><dd>${fmtPct(w.feeAprPct, 1)}</dd>
+        <dt>Fees recover worst IL in</dt><dd>${w.breakEvenDays != null ? '~' + w.breakEvenDays + ' days' : (w.worstIlPct < 0 ? 'not in window' : '—')}</dd>
         <dt>Volatility (ann.)</dt><dd>${fmtPct(w.volAnnPct, 0)}</dd>
         <dt>Avg daily volume</dt><dd>${fmtUsd(w.avgDailyVolumeUsd)}</dd>
       </dl>`;
     cards.appendChild(card);
   }
 
-  drawPriceChart(currentAnalysis.series);
+  drawPriceChart(chartSeriesFor(chartDays));
+  renderChartTabs();
   drawIlChart();
+  initRangeSection();
   loadCompare();
 }
 
+// What-if scenarios: IL + estimated 30d fees at standard price moves.
+// Uses the 30d window's fee APR; honest because both sides are shown.
+function renderScenarios() {
+  const box = $('#scenarios');
+  const w = currentAnalysis?.windows?.['30d'];
+  if (!box) return;
+  if (!w || w.feeAprPct == null) { box.innerHTML = '<p class="hint">Load a pool with enough history to see scenarios.</p>'; return; }
+  const moves = [-50, -25, 0, 25, 50, 100];
+  const fee30 = (w.feeAprPct / 365) * 30;
+  const rows = moves.map((m) => {
+    const il = ilFromRatioClient(1 + m / 100) * 100;
+    const net = fee30 + il;
+    return `<tr>
+      <td class="${cls(m)}">${m >= 0 ? '+' : ''}${m}%</td>
+      <td class="bad">${fmtPct(il)}</td>
+      <td class="good">+${fmtPct(fee30)}</td>
+      <td class="${cls(net)}"><b>${fmtPct(net)}</b></td>
+    </tr>`;
+  }).join('');
+  box.innerHTML = `<table>
+    <tr><th>Price move (30d)</th><th>IL</th><th>Fees (est.)</th><th>Net</th></tr>
+    ${rows}</table>
+  <p class="hint">Fees assume the 30d-average volume and current TVL hold for a month; IL is exact for a full-range position at that move.</p>`;
+}
+
+// Pool health banner: volume trend over the last 14 days of candles.
+function renderHealth() {
+  const box = $('#health-banner');
+  const h = currentHealth;
+  if (!h) { box.innerHTML = ''; return; }
+  const label = { healthy: 'Healthy', cooling: 'Cooling down', dying: 'Dying / dead' }[h.status] || h.status;
+  const vol = h.volTrendPct != null ? `${h.volTrendPct >= 0 ? '+' : ''}${h.volTrendPct.toFixed(0)}%` : '—';
+  const price = h.priceTrendPct != null ? `${h.priceTrendPct >= 0 ? '+' : ''}${h.priceTrendPct.toFixed(1)}%` : '—';
+  const items = h.flags.map((f) => `<li class="${f.level}">${f.text}</li>`).join('');
+  box.innerHTML = `<div class="health health-${h.status}">
+    <b>Pool health: ${label}</b>
+    <span class="meta">7d volume trend ${vol} · 14d price drift ${price}</span>
+    ${items ? `<ul>${items}</ul>` : ''}
+  </div>`;
+}
+
+// Watch row: mark entry / unwatch.
+function renderWatchRow() {
+  const box = $('#watch-row');
+  const w = watchEntry(currentPool.address);
+  if (w) {
+    box.innerHTML = `<div class="watch-row"><span class="chip chip-good">Watching since ${new Date(w.ts).toISOString().slice(0, 10)} (${fmtAgo(w.ts)})</span>
+      <button id="unwatch-btn" class="link-btn">Remove from watchlist</button></div>`;
+    $('#unwatch-btn').onclick = () => {
+      saveWatchList(watchList().filter((x) => x.addr !== currentPool.address));
+      renderWatchRow();
+      renderEntryPanel();
+      renderWatchlist();
+    };
+  } else {
+    box.innerHTML = `<div class="watch-row"><button id="watch-btn">☆ Watch &amp; mark entry</button>
+      <span class="hint">Saves today's price, TVL and volume as your entry; you get exit warnings when they break down.</span></div>`;
+    $('#watch-btn').onclick = () => {
+      const series = currentAnalysis.series;
+      const entryPrice = series.length ? series[series.length - 1].c : null;
+      const list = watchList().filter((x) => x.addr !== currentPool.address);
+      list.push({
+        addr: currentPool.address,
+        name: currentPool.name,
+        dex: currentPool.dex,
+        entryPrice,
+        tvlUsd: currentPool.tvlUsd,
+        volumeH24Usd: currentPool.volumeH24Usd,
+        rangeLow: pendingWatchRange ? pendingWatchRange.low : null,
+        rangeHigh: pendingWatchRange ? pendingWatchRange.high : null,
+        ts: Date.now(),
+      });
+      pendingWatchRange = null;
+      saveWatchList(list);
+      renderWatchRow();
+      renderEntryPanel();
+      renderWatchlist();
+    };
+  }
+}
+
+// Entry panel + exit alerts for a watched pool.
+function renderEntryPanel() {
+  const box = $('#entry-panel');
+  const w = watchEntry(currentPool.address);
+  if (!w) { box.innerHTML = ''; return; }
+  const series = currentAnalysis.series;
+  const nowPrice = series.length ? series[series.length - 1].c : null;
+  const alerts = [];
+
+  // Metric breakdowns vs the saved entry snapshot.
+  if (w.tvlUsd > 0 && currentPool.tvlUsd / w.tvlUsd - 1 <= -0.3) {
+    alerts.push(`TVL down ${Math.abs((currentPool.tvlUsd / w.tvlUsd - 1) * 100).toFixed(0)}% since your entry — liquidity is leaving`);
+  }
+  if (w.volumeH24Usd > 0 && currentPool.volumeH24Usd / w.volumeH24Usd - 1 <= -0.6) {
+    alerts.push(`24h volume down ${Math.abs((currentPool.volumeH24Usd / w.volumeH24Usd - 1) * 100).toFixed(0)}% since your entry — fee income collapsed`);
+  }
+  if (currentPool.risk.some((f) => f.level === 'danger')) {
+    alerts.push('A high-risk flag is active on this pool right now');
+  }
+  if (currentHealth && currentHealth.status === 'dying') {
+    alerts.push('Pool health reads dying: multiple zero-volume days this week');
+  }
+  if (w.rangeLow != null && w.rangeHigh != null && nowPrice != null) {
+    if (nowPrice < w.rangeLow) {
+      alerts.push(`Price $${nowPrice.toPrecision(4)} is BELOW your range ($${w.rangeLow.toPrecision(4)} - $${w.rangeHigh.toPrecision(4)}) - a CLMM position here is earning no fees and sitting in one asset`);
+    } else if (nowPrice > w.rangeHigh) {
+      alerts.push(`Price $${nowPrice.toPrecision(4)} is ABOVE your range ($${w.rangeLow.toPrecision(4)} - $${w.rangeHigh.toPrecision(4)}) - a CLMM position here is earning no fees and sitting in one asset`);
+    }
+  }
+
+  let perf = '';
+  if (w.entryPrice && nowPrice) {
+    const move = (nowPrice / w.entryPrice - 1) * 100;
+    const il = ilFromRatioClient(nowPrice / w.entryPrice) * 100;
+    perf = `<div class="stats entry-stats">
+      <div class="stat"><b class="${cls(move)}">${fmtPct(move, 1)}</b><span>price since entry</span></div>
+      <div class="stat"><b class="${cls(il)}">${fmtPct(il, 2)}</b><span>est. IL since entry</span></div>
+      <div class="stat"><b>${fmtUsd(w.tvlUsd)} → ${fmtUsd(currentPool.tvlUsd)}</b><span>TVL then → now</span></div>
+    </div>`;
+  }
+
+  const alertHtml = alerts.length
+    ? `<div class="risk-banner exit-banner"><b>Exit warning — consider reviewing this position:</b><ul>${alerts.map((a) => `<li class="danger">${a}</li>`).join('')}</ul></div>`
+    : '<p class="hint">No exit signals: TVL, volume and risk flags are holding vs your entry.</p>';
+
+  const rangeLine = w.rangeLow != null && w.rangeHigh != null
+    ? `<p class="hint">Saved CLMM range: $${w.rangeLow.toPrecision(4)} - $${w.rangeHigh.toPrecision(4)}${nowPrice != null ? (nowPrice >= w.rangeLow && nowPrice <= w.rangeHigh ? ' · price inside range now' : ' · price OUTSIDE range now') : ''}</p>`
+    : '';
+  box.innerHTML = `<div class="entry-panel"><h3>Your entry (${fmtAgo(w.ts)})</h3>${rangeLine}${perf}${alertHtml}</div>`;
+}
+
+// Home watchlist: refetch each pool's headline numbers, flag breakdowns.
+async function renderWatchlist() {
+  const section = $('#watchlist-section');
+  const box = $('#watchlist');
+  const list = watchList();
+  if (!list.length) { section.classList.add('hidden'); return; }
+  section.classList.remove('hidden');
+  box.innerHTML = '<p class="hint">Checking watched pools…</p>';
+  const rows = [];
+  for (const w of list) {
+    try {
+      const data = await api(`/api/pools/${w.addr}`);
+      const a = data.data.attributes;
+      const tvl = parseFloat(a.reserve_in_usd || '0');
+      const vol = parseFloat(a.volume_usd?.h24 || '0');
+      const priceNow = a.base_token_price_usd != null ? parseFloat(a.base_token_price_usd) : null;
+      const alerts = [];
+      if (w.tvlUsd > 0 && tvl / w.tvlUsd - 1 <= -0.3) alerts.push(`TVL ${Math.abs((tvl / w.tvlUsd - 1) * 100).toFixed(0)}%↓`);
+      if (w.volumeH24Usd > 0 && vol / w.volumeH24Usd - 1 <= -0.6) alerts.push(`vol ${Math.abs((vol / w.volumeH24Usd - 1) * 100).toFixed(0)}%↓`);
+      if (tvl > 0 && tvl < 5000) alerts.push('dust TVL');
+      if (w.rangeLow != null && w.rangeHigh != null && priceNow != null && (priceNow < w.rangeLow || priceNow > w.rangeHigh)) {
+        alerts.push('price out of range');
+      }
+      rows.push({ w, tvl, vol, alerts });
+    } catch (_) {
+      rows.push({ w, tvl: null, vol: null, alerts: ['pool unreachable'] });
+    }
+  }
+  box.innerHTML = rows.map(({ w, tvl, vol, alerts }) => {
+    const warn = alerts.length ? `<span class="badge badge-warn">⚠ ${alerts.join(' · ')}</span>` : '<span class="chip chip-good">holding</span>';
+    return `<div class="pool-row" data-addr="${w.addr}">
+      <div><b>${w.name}</b> <span class="meta">${w.dex || ''}</span> ${warn}</div>
+      <div class="meta">TVL ${tvl != null ? fmtUsd(tvl) : '—'} · 24h vol ${vol != null ? fmtUsd(vol) : '—'} · entry ${fmtAgo(w.ts)}</div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.pool-row').forEach((r) => { r.onclick = () => loadPool(r.dataset.addr); });
+}
+
+// Token trust signals from CoinGecko token info: GT score, holders,
+// top-10 concentration (high concentration = dump risk for the LP).
+function tokenTrustHtml(ti) {
+  if (!ti || ti.gtScore == null) return '';
+  const holders = ti.holders != null ? ti.holders.toLocaleString() : '—';
+  const top10 = ti.top10Pct != null ? ti.top10Pct.toFixed(1) + '%' : '—';
+  const scoreTone = ti.gtScore >= 70 ? 'chip-good' : ti.gtScore >= 40 ? 'chip-warn' : 'chip-bad';
+  const concWarn = ti.top10Pct != null && ti.top10Pct >= 50
+    ? ` <span class="badge badge-warn" title="Top-10 wallets hold ${ti.top10Pct.toFixed(1)}% of supply">concentrated</span>` : '';
+  return `<div class="token-trust">
+    <span class="chip ${scoreTone}">CoinGecko score ${ti.gtScore}</span>
+    <span class="meta">${ti.name || ''} · ${holders} holders · top-10 hold ${top10}</span>${concWarn}
+  </div>`;
+}
+
+// Tiny sparkline on a canvas (values oldest-first).
+function sparkline(canvas, values, color) {
+  if (!canvas || !values || values.length < 2) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width = 120, h = canvas.height = 28;
+  const min = Math.min(...values), max = Math.max(...values);
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  values.forEach((v, i) => {
+    const x = (i / (values.length - 1)) * w;
+    const y = h - 2 - ((v - min) / (max - min || 1)) * (h - 4);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+// Chart tab state: slice the price series to the selected window.
+let chartDays = 30;
+
+function sliceSeriesDays(series, days) {
+  if (!series.length) return series;
+  const cutoff = series[series.length - 1].t - days * 86400;
+  const sliced = series.filter((k) => k.t >= cutoff);
+  return sliced.length >= 2 ? sliced : series.slice(-2);
+}
+
+function chartSeriesFor(days) {
+  if (days === 1) return currentSeries24h.length >= 2 ? currentSeries24h : sliceSeriesDays(currentAnalysis.series, 2);
+  return sliceSeriesDays(currentAnalysis.series, days);
+}
+
+function renderChartTabs() {
+  document.querySelectorAll('.chart-tab').forEach((b) => {
+    b.classList.toggle('active', parseInt(b.dataset.days, 10) === chartDays);
+    b.onclick = () => {
+      chartDays = parseInt(b.dataset.days, 10);
+      drawPriceChart(chartSeriesFor(chartDays));
+      renderChartTabs();
+    };
+  });
+}
+
 function drawAxes(ctx, w, h, pad) {
-  ctx.strokeStyle = '#333';
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(pad, pad);
@@ -152,8 +438,8 @@ function drawPriceChart(series) {
   const y = (v) => h - pad - ((v - min) / (max - min || 1)) * (h - 2 * pad);
   drawAxes(ctx, w, h, pad);
   const grad = ctx.createLinearGradient(0, pad, 0, h - pad);
-  grad.addColorStop(0, 'rgba(200,245,66,0.25)');
-  grad.addColorStop(1, 'rgba(200,245,66,0)');
+  grad.addColorStop(0, 'rgba(255,255,255,0.28)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.beginPath();
   closes.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
   ctx.lineTo(x(closes.length - 1), h - pad);
@@ -161,12 +447,12 @@ function drawPriceChart(series) {
   ctx.closePath();
   ctx.fillStyle = grad;
   ctx.fill();
-  ctx.strokeStyle = '#c8f542';
+  ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 2;
   ctx.beginPath();
   closes.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
   ctx.stroke();
-  ctx.fillStyle = '#9a9a9a';
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '11px sans-serif';
   ctx.fillText(max.toPrecision(4), 4, y(max) + 4);
   ctx.fillText(min.toPrecision(4), 4, y(min) + 4);
@@ -184,7 +470,7 @@ function drawIlChart() {
   const ilMin = -0.45;
   const x = (r) => pad + ((Math.log(r) - Math.log(rMin)) / (Math.log(rMax) - Math.log(rMin))) * (w - 2 * pad);
   const y = (il) => pad + ((ilMax - il) / (ilMax - ilMin)) * (h - 2 * pad);
-  ctx.strokeStyle = '#e15b64';
+  ctx.strokeStyle = '#fda4af';
   ctx.lineWidth = 2;
   ctx.beginPath();
   for (let i = 0; i <= 100; i++) {
@@ -194,7 +480,7 @@ function drawIlChart() {
     i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
   }
   ctx.stroke();
-  ctx.fillStyle = '#9a9a9a';
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '11px sans-serif';
   ctx.fillText('-80%', x(0.2) - 8, h - 10);
   ctx.fillText('0%', x(1) - 6, h - 10);
@@ -218,39 +504,126 @@ async function loadCompare() {
       box.innerHTML = '<p class="hint">No other pools.</p>';
       return;
     }
-    const rows = data.pools
-      .map((p) => {
-        const ratio = p.tvlUsd > 0 ? p.volumeH24Usd / p.tvlUsd : 0;
-        const feeApr = p.tvlUsd > 0 ? ((p.volumeH24Usd * (p.feePct != null ? p.feePct / 100 : fee)) / p.tvlUsd) * 365 * 100 : null;
-        const danger = p.risk.some((f) => f.level === 'danger');
-        return `<tr class="clickable${danger ? ' danger-row hidden-danger' : ''}" data-addr="${p.address}" title="${p.risk.map((f) => f.text).join(' · ')}">
-          <td>${p.name} <span class="meta">(${p.dex || ''})</span> ${riskBadges(p.risk)}</td>
-          <td>${fmtUsd(p.tvlUsd)}</td>
-          <td>${fmtUsd(p.volumeH24Usd)}</td>
-          <td>${(ratio * 100).toFixed(1)}%</td>
-          <td>${p.feePct != null ? p.feePct + '%' : '—'}</td>
-          <td>${feeApr != null ? feeApr.toFixed(1) + '%' : '—'}</td>
-        </tr>`;
-      })
-      .join('');
-    const dangerNote = data.dangerCount
-      ? `<label class="show-danger"><input type="checkbox" id="show-danger"> Show ${data.dangerCount} high-risk pool${data.dangerCount > 1 ? 's' : ''} (hidden: likely fake reserves)</label>`
-      : '';
-    box.innerHTML = `${dangerNote}<table>
-      <tr><th>Pool</th><th>TVL</th><th>24h vol</th><th>Vol/TVL</th><th>Fee</th><th>Fee APR est.</th></tr>
-      ${rows}</table>`;
-    const tgl = box.querySelector('#show-danger');
-    if (tgl) tgl.onchange = () => box.querySelectorAll('.hidden-danger').forEach((r) => r.classList.toggle('danger-show', tgl.checked));
-    box.querySelectorAll('tr.clickable').forEach((tr) => {
-      tr.onclick = () => loadPool(tr.dataset.addr);
-    });
+    for (const p of data.pools) {
+      p._feeApr = p.tvlUsd > 0 ? ((p.volumeH24Usd * (p.feePct != null ? p.feePct / 100 : fee)) / p.tvlUsd) * 365 * 100 : null;
+      p._ageDays = p.createdAt ? (Date.now() - Date.parse(p.createdAt)) / 86400000 : 0;
+    }
+    comparePools = data.pools;
+    renderCompare(data.dangerCount);
   } catch (e) {
     box.innerHTML = `<p class="error">${e.message}</p>`;
   }
 }
 
+// Profile scoring: transparent heuristics, re-ranks the compare table.
+// conservative = survive first (size, age, sane turnover); degen = raw fee yield.
+function profileScore(p, profile) {
+  if (p.risk.some((f) => f.level === 'danger')) return -Infinity;
+  const warns = p.risk.filter((f) => f.level === 'warn').length;
+  const tvlScore = p.tvlUsd > 0 ? Math.log10(p.tvlUsd) : 0;
+  const feeApr = p._feeApr || 0;
+  const ratio = p.tvlUsd > 0 ? p.volumeH24Usd / p.tvlUsd : 0;
+  const ageScore = Math.min(p._ageDays, 90) / 15;
+  if (profile === 'conservative') {
+    return tvlScore * 2 + ageScore + Math.min(feeApr, 60) / 30 - warns * 3 - (ratio > 8 ? 4 : 0);
+  }
+  if (profile === 'degen') {
+    return feeApr / 10 + Math.min(ratio, 20) - warns * 1;
+  }
+  // balanced
+  return Math.min(feeApr, 150) / 15 + tvlScore + ageScore / 2 - warns * 2 - (ratio > 12 ? 3 : 0);
+}
+
+const PROFILE_EXPLAIN = {
+  conservative: 'Ranks by survival: deep TVL, pool age, sane turnover; fee yield is a tiebreaker.',
+  balanced: 'Blends fee yield with TVL, age and risk flags.',
+  degen: 'Ranks by raw fee APR and turnover; expects high risk. High-risk pools stay hidden.',
+};
+
+// Donut: TVL share by DEX across the compare set (composition of venues).
+const DONUT_COLORS = ['#38bdf8', '#34d399', '#a78bfa', '#fbbf24', '#f472b6', '#94a3b8'];
+
+function drawDexDonut(pools) {
+  const c = $('#dex-donut');
+  if (!c) return;
+  const ctx = c.getContext('2d');
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  const live = pools.filter((p) => p.tvlUsd > 0 && !p.risk.some((f) => f.level === 'danger'));
+  const legendEl = $('#dex-donut-legend');
+  if (!live.length) { if (legendEl) legendEl.innerHTML = ''; return; }
+  const byDex = {};
+  for (const p of live) byDex[p.dex || 'other'] = (byDex[p.dex || 'other'] || 0) + p.tvlUsd;
+  const entries = Object.entries(byDex).sort((a, b) => b[1] - a[1]);
+  const total = entries.reduce((a, [, v]) => a + v, 0);
+  const cx = w / 2, cy = h / 2, r = Math.min(w, h) / 2 - 8, inner = r * 0.62;
+  let angle = -Math.PI / 2;
+  entries.forEach(([dex, v], i) => {
+    const span = (v / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, angle, angle + span);
+    ctx.arc(cx, cy, inner, angle + span, angle, true);
+    ctx.closePath();
+    ctx.fillStyle = DONUT_COLORS[i % DONUT_COLORS.length];
+    ctx.fill();
+    angle += span;
+  });
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(live.length + ' pools', cx, cy - 2);
+  ctx.font = '11px sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillText('by DEX TVL', cx, cy + 14);
+  ctx.textAlign = 'left';
+  const legend = legendEl;
+  if (legend) {
+    legend.innerHTML = entries.map(([dex, v], i) =>
+      `<div class="legend-row"><span class="dot" style="background:${DONUT_COLORS[i % DONUT_COLORS.length]}"></span>${dex} <span class="meta">${((v / total) * 100).toFixed(0)}% · ${fmtUsd(v)}</span></div>`
+    ).join('');
+  }
+}
+
+function renderCompare(dangerCount) {
+  const box = $('#compare-table');
+  const profile = $('#profile-select').value;
+  $('#profile-explainer').textContent = PROFILE_EXPLAIN[profile] || '';
+  const sorted = [...comparePools].sort((a, b) => profileScore(b, profile) - profileScore(a, profile));
+  drawDexDonut(comparePools);
+  let bestShown = false;
+  const rows = sorted
+    .map((p) => {
+      const ratio = p.tvlUsd > 0 ? p.volumeH24Usd / p.tvlUsd : 0;
+      const danger = p.risk.some((f) => f.level === 'danger');
+      let best = '';
+      if (!danger && !bestShown) { best = ' <span class="chip chip-good">best for profile</span>'; bestShown = true; }
+      return `<tr class="clickable${danger ? ' danger-row hidden-danger' : ''}" data-addr="${p.address}" title="${p.risk.map((f) => f.text).join(' · ')}">
+        <td>${p.name} <span class="meta">(${p.dex || ''})</span>${best} ${riskBadges(p.risk)}</td>
+        <td>${fmtUsd(p.tvlUsd)}</td>
+        <td>${fmtUsd(p.volumeH24Usd)}</td>
+        <td>${(ratio * 100).toFixed(1)}%</td>
+        <td>${p.feePct != null ? p.feePct + '%' : '—'}</td>
+        <td>${p._feeApr != null ? p._feeApr.toFixed(1) + '%' : '—'}</td>
+        <td class="${cls(p.priceChangeD7)}">${p.priceChangeD7 != null ? fmtPct(p.priceChangeD7, 1) : '—'}</td>
+      </tr>`;
+    })
+    .join('');
+  const dangerNote = dangerCount
+    ? `<label class="show-danger"><input type="checkbox" id="show-danger"> Show ${dangerCount} high-risk pool${dangerCount > 1 ? 's' : ''} (hidden: likely fake reserves)</label>`
+    : '';
+  box.innerHTML = `${dangerNote}<table>
+    <tr><th>Pool</th><th>TVL</th><th>24h vol</th><th>Vol/TVL</th><th>Fee</th><th>Fee APR est.</th><th>7d chg</th></tr>
+    ${rows}</table>`;
+  const tgl = box.querySelector('#show-danger');
+  if (tgl) tgl.onchange = () => box.querySelectorAll('.hidden-danger').forEach((r) => r.classList.toggle('danger-show', tgl.checked));
+  box.querySelectorAll('tr.clickable').forEach((tr) => {
+    tr.onclick = () => loadPool(tr.dataset.addr);
+  });
+}
+
 function runSim() {
-  const amount = parseFloat($('#sim-amount').value) || 1000;
+  let amount = parseFloat($('#sim-amount').value);
+  if (!(amount > 0)) amount = 1000; // 0, negative or NaN -> sane default
   const win = $('#sim-window').value;
   const w = currentAnalysis?.windows?.[win];
   const out = $('#sim-output');
@@ -262,20 +635,252 @@ function runSim() {
   const ilLoss = w.ilPct / 100 * amount;
   const lpValue = amount + fees + ilLoss;
   const hodlValue = amount * (1 + w.priceChangePct / 200); // 50/50 HODL of the pair
+  // Honesty check (bukanpamanmu's rule: results must not be too pretty):
+  // if the window contains dead days, fee income there was ~0 for everyone.
+  let deadNote = '';
+  if (currentHealth && (currentHealth.status === 'dying' || currentHealth.zeroVolDays > 0)) {
+    deadNote = `<p class="error">Caution: this pool had ${currentHealth.zeroVolDays} zero-volume day(s) in the last week. Fee estimates assume window-average volume; realized fees on dead days are ~0 and future volume may not return.</p>`;
+  }
+  // Daily yield projection from the window's fee APR (fees only, linear).
+  let yieldRows = '';
+  if (w.feeAprPct != null) {
+    const perDay = (amount * (w.feeAprPct / 100)) / 365;
+    yieldRows = `<tr><td>Projected fees per day</td><td class="good">+$${perDay.toFixed(2)}</td><td class="good">${fmtPct(w.feeAprPct, 1)} APR</td></tr>
+    <tr><td>Projected fees per 30 days</td><td class="good">+$${(perDay * 30).toFixed(2)}</td><td></td></tr>`;
+  }
   out.innerHTML = `<table>
     <tr><th>$${amount.toLocaleString()} full-range LP, ${win} replay</th><th>USD</th><th>%</th></tr>
     <tr><td>Estimated fees earned</td><td class="good">+$${fees.toFixed(2)}</td><td class="good">+${fmtPct(w.feeReturnPct)}</td></tr>
     <tr><td>Impermanent loss vs HODL</td><td class="bad">$${ilLoss.toFixed(2)}</td><td class="bad">${fmtPct(w.ilPct)}</td></tr>
     <tr><td><b>LP position value now (est.)</b></td><td><b>$${lpValue.toFixed(2)}</b></td><td class="${cls(w.netReturnPct)}"><b>${fmtPct(w.netReturnPct)}</b></td></tr>
     <tr><td>50/50 HODL value (reference)</td><td>$${hodlValue.toFixed(2)}</td><td>${fmtPct(w.priceChangePct / 2)}</td></tr>
+    <tr><td>Your share of the pool</td><td colspan="2">${currentPool.tvlUsd > 0 ? (amount / currentPool.tvlUsd * 100).toFixed(4) + '% of TVL' : '—'}</td></tr>
+    ${yieldRows}
   </table>
-  <p class="hint">Replay of the last ${win}: enters at the window's first daily close and holds to the latest close. Fees are estimated from average daily volume × fee tier ÷ TVL.</p>`;
+  <p class="hint">Replay of the last ${win}: enters at the window's first daily close and holds to the latest close. Fees are estimated from average daily volume × fee tier ÷ TVL. Daily projections assume volume and TVL stay at window averages.</p>${deadNote}`;
 }
+
+// Swap cost check: price impact of a swap of $x on a constant-product pool
+// with ~TVL/2 depth per side, plus the pool fee. Impact = x / (depth + x).
+// This is what a trader pays before routing through this pool - and what the
+// LP earns the fee side of. Spot reference: current TVL, both sides in USD.
+function runSwapCost() {
+  const out = $('#swap-output');
+  if (!currentPool) {
+    out.innerHTML = '<p class="error">Load a pool first.</p>';
+    return;
+  }
+  const x = parseFloat($('#swap-amount').value) || 0;
+  const depth = currentPool.tvlUsd / 2;
+  if (!(x > 0) || !(depth > 0)) {
+    out.innerHTML = '<p class="error">Need a positive swap size and pool TVL.</p>';
+    return;
+  }
+  const impactPct = (x / (depth + x)) * 100;
+  const feeInput = parseFloat($('#fee-input').value);
+  const feePct = currentPool.feePct != null ? currentPool.feePct : Math.min(Math.max(isNaN(feeInput) ? 0 : feeInput, 0), 10);
+  const feeTier = feePct / 100;
+  const feeUsd = x * feeTier;
+  const impactUsd = (x * impactPct) / 100;
+  const total = feeUsd + impactUsd;
+  const tone = impactPct >= 5 ? 'bad' : impactPct >= 1 ? 'warn-text' : 'good';
+  out.innerHTML = `<table>
+    <tr><th>Swap $${x.toLocaleString()} on ${currentPool.name}</th><th>Cost</th></tr>
+    <tr><td>Pool fee (${(feeTier * 100).toFixed(2)}%)</td><td>$${feeUsd.toFixed(2)}</td></tr>
+    <tr><td>Price impact (slippage, est.)</td><td class="${tone}">$${impactUsd.toFixed(2)} (${impactPct.toFixed(2)}%)</td></tr>
+    <tr><td><b>Total swap cost</b></td><td><b>$${total.toFixed(2)} (${((total / x) * 100).toFixed(2)}%)</b></td></tr>
+  </table>
+  <p class="hint">Constant-product estimate with $${Math.round(depth).toLocaleString()} depth per side (TVL ÷ 2). Real routers may split across pools; CLMM pools concentrate depth, so their impact can be lower near the current price.</p>`;
+}
+
+// Fee presets: the tiers Solana LPs actually pick (Orca whirlpools, Raydium,
+// Meteora). One tap sets the tier and recalculates.
+document.querySelectorAll('.fee-preset').forEach((b) => {
+  b.onclick = () => {
+    $('#fee-input').value = b.dataset.fee;
+    if (currentPool) loadPool(currentPool.address);
+  };
+});
 
 $('#search-btn').onclick = doSearch;
 $('#search-input').addEventListener('keydown', (e) => e.key === 'Enter' && doSearch());
 $('#fee-apply').onclick = () => currentPool && loadPool(currentPool.address);
 $('#sim-run').onclick = runSim;
+$('#swap-run').onclick = runSwapCost;
+$('#profile-select').onchange = () => { if (comparePools.length) renderCompare(comparePools.filter((p) => p.risk.some((f) => f.level === 'danger')).length); };
+
+
+// --- CLMM range planner -----------------------------------------------------
+// Server does the math (volatility from this pool's own candles); the UI
+// presets ranges around the current price and can save the range into a
+// watch entry so exit warnings fire when the price leaves it.
+let pendingWatchRange = null; // {low, high} staged for the next Watch click
+let lastRangePrice = null;
+
+function currentPoolPrice() {
+  const series = currentAnalysis?.series || [];
+  return series.length ? series[series.length - 1].c : null;
+}
+
+function setRangeInputs(low, high) {
+  $('#range-low').value = low != null ? Number(low.toPrecision(6)) : '';
+  $('#range-high').value = high != null ? Number(high.toPrecision(6)) : '';
+}
+
+async function runRange() {
+  const out = $('#range-output');
+  if (!currentPool) { out.innerHTML = '<p class="error">Load a pool first.</p>'; return; }
+  const low = parseFloat($('#range-low').value);
+  const high = parseFloat($('#range-high').value);
+  if (!(low > 0) || !(high > 0) || high <= low) {
+    out.innerHTML = '<p class="error">Enter a range with 0 &lt; low &lt; high (USD price of the base token).</p>';
+    return;
+  }
+  out.innerHTML = '<p class="hint">Estimating from pool volatility…</p>';
+  try {
+    const fee = (parseFloat($('#fee-input').value) || 0) / 100;
+    const d = await api(`/api/pools/${currentPool.address}/range?low=${low}&high=${high}&fee=${fee}`);
+    const pl = d.plan;
+    lastRangePrice = d.price;
+    const verdictChip = pl.verdict ? `<span class="chip chip-${pl.verdict.tone === 'danger' ? 'bad' : pl.verdict.tone === 'warn' ? 'warn' : pl.verdict.tone === 'good' ? 'good' : 'warn'}">${pl.verdict.tone}</span>` : '';
+    const row = (k, v, c) => `<tr><td>${k}</td><td class="${c || ''}"><b>${v}</b></td></tr>`;
+    const feeRows = pl.fee30dClmmPct != null
+      ? row('Est. fees next 30d, full range', '+' + fmtPct(pl.fee30dFullPct), 'good')
+        + row(`Est. fees next 30d, your range (~${pl.expectedDaysInRange30} of 30 days in range)`, '+' + fmtPct(pl.fee30dClmmPct), 'good')
+      : row('Est. fees next 30d', '— (no fee estimate for this pool)');
+    out.innerHTML = `
+      <div class="risk-banner range-verdict"><b>Range verdict:</b> ${verdictChip} ${pl.verdict ? pl.verdict.text : ''}</div>
+      <table>
+        <tr><th>Range $${low.toPrecision(4)} - $${high.toPrecision(4)} (price now $${d.price.toPrecision(4)})</th><th></th></tr>
+        ${row('Capital efficiency vs full range', '~' + pl.capitalEfficiency + '×')}
+        ${row('Range width', fmtPct(pl.widthPct, 1))}
+        ${row('Room before exit', `-${pl.distLowPct}% / +${pl.distHighPct}%`)}
+        ${row('Daily volatility (30d history)', fmtPct(d.sigmaDailyPct, 1))}
+        ${row('Chance price leaves range in 7d', pl.pExit7Pct != null ? fmtPct(pl.pExit7Pct, 0) : '—', pl.pExit7Pct != null && pl.pExit7Pct >= 50 ? 'bad' : '')}
+        ${row('Chance price leaves range in 30d', pl.pExit30Pct != null ? fmtPct(pl.pExit30Pct, 0) : '—', pl.pExit30Pct != null && pl.pExit30Pct >= 50 ? 'bad' : '')}
+        ${row('Median days until exit (estimate)', pl.medianDaysToExit != null ? '~' + pl.medianDaysToExit + ' days' : '—')}
+        ${feeRows}
+      </table>
+      <div class="watch-row">
+        <button id="range-watch-btn">☆ Watch this pool with this range</button>
+        <span class="hint">Adds to your watchlist with the range attached, so the exit warning fires when the price leaves it. Each rebalance in reality costs swap fees and realizes IL.</span>
+      </div>
+      <p class="hint">Estimates only: fees use the pool's 30d average volume and current TVL; exit odds assume volatility stays near its recent level and price follows a random walk. The efficiency multiplier applies to IL and price sensitivity too, not just fees.</p>`;
+    $('#range-watch-btn').onclick = () => {
+      pendingWatchRange = { low, high };
+      const w = watchEntry(currentPool.address);
+      if (w) {
+        const list = watchList().map((x) => x.addr === currentPool.address ? { ...x, rangeLow: low, rangeHigh: high } : x);
+        saveWatchList(list);
+        pendingWatchRange = null;
+        renderWatchRow(); renderEntryPanel(); renderWatchlist();
+      } else {
+        $('#watch-btn')?.click();
+      }
+      renderWatchRow(); renderEntryPanel(); renderWatchlist();
+    };
+  } catch (e) {
+    out.innerHTML = `<p class="error">${e.message}</p>`;
+  }
+}
+
+function initRangeSection() {
+  const price = currentPoolPrice();
+  $('#range-price-hint').textContent = price != null ? `current price $${price.toPrecision(4)}` : '';
+  if (price != null && (!$('#range-low').value || !$('#range-high').value)) {
+    setRangeInputs(price * 0.9, price * 1.1); // sensible default: ±10%
+  }
+  const w = watchEntry(currentPool.address);
+  if (w && w.rangeLow != null && w.rangeHigh != null) setRangeInputs(w.rangeLow, w.rangeHigh);
+}
+
+document.querySelectorAll('.range-preset').forEach((b) => {
+  b.onclick = () => {
+    const price = lastRangePrice || currentPoolPrice();
+    if (price == null) return;
+    const pct = parseFloat(b.dataset.pct) / 100;
+    setRangeInputs(price * (1 - pct), price * (1 + pct));
+    runRange();
+  };
+});
+$('#range-run').onclick = runRange;
+
+// --- Wallet scanner (read-only public data) ---------------------------------
+async function runWallet() {
+  const addr = $('#wallet-input').value.trim();
+  const out = $('#wallet-output');
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)) {
+    out.innerHTML = '<p class="error">That does not look like a Solana address (base58, 32-44 chars).</p>';
+    return;
+  }
+  out.innerHTML = '<p class="hint">Scanning public on-chain data…</p>';
+  try {
+    const d = await api(`/api/wallet/${addr}/positions`);
+    const rows = d.positions.slice(0, 25).map((x) => `<tr>
+      <td>${x.name || '—'} <span class="meta">${x.symbol || ''}</span> ${x.isLp ? '<span class="chip chip-warn">LP token</span>' : ''}</td>
+      <td>${x.amount >= 1000 ? x.amount.toLocaleString(undefined, { maximumFractionDigits: 2 }) : Number(x.amount.toPrecision(4))}</td>
+      <td>${x.priceUsd != null ? '$' + (x.priceUsd >= 0.01 ? x.priceUsd.toFixed(4) : x.priceUsd.toPrecision(3)) : '—'}</td>
+      <td>${x.valueUsd != null ? fmtUsd(x.valueUsd) : '—'}</td>
+    </tr>`).join('');
+    const scanNote = d.tokenAccounts > d.scanned
+      ? `<p class="hint">This wallet has ${d.tokenAccounts} token accounts; the ${d.scanned} largest balances were scanned (API limits). LP tokens in the unscanned tail are not shown.</p>` : '';
+    const lpSummary = d.lpCount
+      ? `<b>${d.lpCount} LP token${d.lpCount > 1 ? 's' : ''} found, est. value ${fmtUsd(d.lpValueUsd)}.</b>`
+      : '<b>No fungible LP tokens found among the scanned balances.</b>';
+    out.innerHTML = `
+      <div class="stats entry-stats">
+        <div class="stat"><b>${d.solBalance.toLocaleString()} SOL</b><span>SOL balance</span></div>
+        <div class="stat"><b>${d.tokenAccounts}</b><span>token accounts</span></div>
+        <div class="stat"><b>${d.lpCount}</b><span>LP tokens</span></div>
+        <div class="stat"><b>${fmtUsd(d.lpValueUsd)}</b><span>LP value (est.)</span></div>
+      </div>
+      <p>${lpSummary}</p>
+      ${rows ? `<table><tr><th>Token</th><th>Amount</th><th>Price</th><th>Value</th></tr>${rows}</table>` : '<p class="hint">No token balances found.</p>'}
+      ${scanNote}
+      <div class="risk-banner"><b>Coverage, honestly:</b> ${d.coverageNote}
+        For NFT-based positions, open <a href="${d.solscanUrl}" target="_blank" rel="noopener">this wallet on Solscan</a> (DeFi/portfolio tab) or the portfolio page of Orca / Raydium / Meteora.</div>`;
+  } catch (e) {
+    out.innerHTML = `<p class="error">${e.message}</p>`;
+  }
+}
+$('#wallet-run').onclick = runWallet;
+$('#wallet-input').addEventListener('keydown', (e) => e.key === 'Enter' && runWallet());
+
+// Market movers: top 5 gainers & losers, 24h. Clicking a coin searches its
+// Solana pools in LP Lens.
+async function renderMovers() {
+  const box = $('#movers');
+  try {
+    const data = await api('/api/movers');
+    const col = (title, list, kind) => `
+      <div class="movers-col">
+        <h4 class="movers-title ${kind}">${title}</h4>
+        ${list.map((c) => `
+          <div class="mover-row" data-symbol="${c.symbol}" title="Search ${c.symbol} pools on Solana">
+            <span class="mover-name"><b>${c.symbol}</b> <span class="meta">${c.name}</span></span>
+            <span class="mover-price">$${c.price >= 1 ? c.price.toLocaleString(undefined, { maximumFractionDigits: 2 }) : c.price.toPrecision(3)}</span>
+            <span class="mover-chg ${kind === 'up' ? 'good' : 'bad'}">${c.changePct >= 0 ? '+' : ''}${c.changePct.toFixed(1)}%</span>
+          </div>`).join('')}
+      </div>`;
+    box.innerHTML = `<div class="movers-grid">
+      ${col('Top gainers', data.gainers, 'up')}
+      ${col('Top losers', data.losers, 'down')}
+    </div>
+    <p class="hint">Global market, ${data.source} · CoinGecko. Tap a coin to look for its Solana pools.</p>`;
+    box.querySelectorAll('.mover-row').forEach((r) => {
+      r.onclick = () => {
+        $('#search-input').value = r.dataset.symbol;
+        doSearch();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+    });
+  } catch (e) {
+    box.innerHTML = `<p class="error">${e.message}</p>`;
+  }
+}
+
+renderMovers();
+renderWatchlist();
 
 // Deep link: /#pool=<address> loads that pool's dashboard directly.
 const hashPool = location.hash.match(/pool=([A-Za-z0-9]+)/);
