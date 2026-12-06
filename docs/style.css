@@ -1,13 +1,13 @@
 :root {
-  --bg: #161616;
-  --panel: #212121;
-  --panel-2: #262626;
-  --border: #333333;
-  --text: #f2f2f2;
-  --muted: #9a9a9a;
-  --accent: #c8f542;
-  --accent-dim: rgba(200, 245, 66, 0.12);
-  --good: #c8f542;
+  --bg: #0a0f1c;
+  --panel: #101a30;
+  --panel-2: #16223d;
+  --border: #22304f;
+  --text: #e6edf7;
+  --muted: #8aa0bf;
+  --accent: #38bdf8;
+  --accent-dim: rgba(56, 189, 248, 0.14);
+  --good: #34d399;
   --bad: #e15b64;
   --warn: #e6b43c;
   --radius: 14px;
@@ -64,7 +64,7 @@ button {
   border-radius: 999px;
   border: none;
   background: var(--accent);
-  color: #141414;
+  color: #06202e;
   font-weight: 700;
   font-size: 14px;
   cursor: pointer;
@@ -210,3 +210,321 @@ footer a { color: var(--accent); }
 .hidden-danger { display: none; }
 .hidden-danger.danger-show { display: table-row; opacity: 0.55; }
 .show-danger { display: block; margin: 0 0 10px; color: var(--muted); font-size: 13px; cursor: pointer; }
+
+/* Pool health banner */
+.health { border-radius: 10px; padding: 12px 16px; margin: 12px 0; border: 1px solid #333; }
+.health b { margin-right: 10px; }
+.health ul { margin: 8px 0 0; padding-left: 18px; }
+.health-healthy { background: rgba(52,211,153,0.07); border-color: rgba(52,211,153,0.35); }
+.health-healthy b { color: #34d399; }
+.health-cooling { background: rgba(245,200,66,0.08); border-color: rgba(245,200,66,0.4); }
+.health-cooling b { color: #f5c842; }
+.health-dying { background: rgba(225,91,100,0.10); border-color: rgba(225,91,100,0.5); }
+.health-dying b { color: #e15b64; }
+.health li.info { color: #34d399; }
+.health li.warn { color: #f5c842; }
+.health li.danger { color: #e15b64; }
+
+/* Watch row & entry panel */
+.watch-row { margin: 10px 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.link-btn { background: none; border: none; color: #9a9a9a; text-decoration: underline; cursor: pointer; font-size: 13px; }
+.entry-panel { border: 1px solid #333; border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+.entry-panel h3 { margin-top: 0; }
+.exit-banner { border-color: rgba(225,91,100,0.5); }
+
+/* Profile row */
+.profile-row { display: flex; align-items: center; gap: 10px; margin: 8px 0 12px; flex-wrap: wrap; }
+.profile-row select { background: #1a1a1a; color: #eee; border: 1px solid #333; border-radius: 6px; padding: 6px 8px; }
+
+/* Watchlist */
+#watchlist-section { margin: 18px 0; }
+
+.warn-text { color: #f5c842; }
+#swap-cost { margin: 18px 0; }
+
+
+/* v3: Liquidity Overview direction */
+.crumb { color: var(--muted); font-size: 11px; letter-spacing: 1.2px; margin-bottom: 4px; }
+.spark { display: block; margin-top: 6px; }
+.header-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+#topnav { display: flex; gap: 4px; margin-top: 14px; border: 1px solid var(--border); border-radius: 999px; padding: 4px; width: fit-content; background: var(--panel); }
+#topnav a { color: var(--muted); text-decoration: none; font-size: 13px; padding: 6px 14px; border-radius: 999px; }
+#topnav a:hover { color: var(--text); background: var(--panel-2); }
+.chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.chart-head h3 { margin: 0; font-size: 14px; color: var(--text); font-weight: 600; }
+.chart-tabs { display: flex; gap: 2px; background: var(--panel-2); border-radius: 8px; padding: 2px; }
+.chart-tab { background: transparent; border: none; color: var(--muted); font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+.chart-tab.active { background: var(--accent-dim); color: var(--accent); }
+.donut-box { display: flex; align-items: center; gap: 22px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 14px 18px; margin-bottom: 14px; }
+.donut-box h4 { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+.legend-row { font-size: 13px; margin: 4px 0; }
+.legend-row .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; }
+
+/* ============ v4 polish: visual hierarchy, depth, micro-interactions ============ */
+body {
+  background:
+    radial-gradient(1200px 500px at 70% -10%, rgba(56,189,248,0.08), transparent 60%),
+    radial-gradient(900px 400px at 10% 0%, rgba(167,139,250,0.06), transparent 55%),
+    var(--bg);
+  font-feature-settings: "tnum" 1, "cv03" 1;
+}
+
+/* Hero header */
+header h1 {
+  font-size: 30px; letter-spacing: -0.5px; margin: 0 0 2px;
+  background: linear-gradient(90deg, #e6edf7 30%, #38bdf8 75%, #a78bfa);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.tagline { max-width: 560px; line-height: 1.45; }
+
+/* Search: glowing focus ring, icon space */
+#search-input {
+  transition: border-color .15s ease, box-shadow .15s ease;
+  padding-left: 40px;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238aa0bf' stroke-width='2'><circle cx='11' cy='11' r='7'/><path d='M21 21l-4.3-4.3'/></svg>");
+  background-repeat: no-repeat; background-position: 14px 50%;
+}
+#search-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+
+/* Buttons: gradient primary + press feedback */
+#search-btn, #sim-run, #swap-run, #watch-btn, #fee-apply {
+  background: linear-gradient(180deg, #4cc9fb, #1ea7e0);
+  border: none; font-weight: 700; letter-spacing: 0.2px;
+  transition: transform .06s ease, filter .15s ease;
+}
+#search-btn:hover, #sim-run:hover, #swap-run:hover, #watch-btn:hover, #fee-apply:hover { filter: brightness(1.1); }
+#search-btn:active, #sim-run:active, #swap-run:active, #watch-btn:active, #fee-apply:active { transform: translateY(1px); }
+
+/* Stat cards: top accent line + hover lift */
+#pool-header .stat {
+  position: relative; overflow: hidden;
+  transition: transform .15s ease, border-color .15s ease;
+}
+#pool-header .stat::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+  background: linear-gradient(90deg, var(--accent), transparent 70%);
+  opacity: 0.55;
+}
+#pool-header .stat:hover { transform: translateY(-2px); border-color: rgba(56,189,248,0.45); }
+#pool-header .stat b { font-size: 19px; letter-spacing: -0.2px; }
+
+/* Window cards: gradient strip + bigger headline number */
+.card { position: relative; overflow: hidden; transition: transform .15s ease, border-color .15s ease; }
+.card::after {
+  content: ""; position: absolute; inset: auto 0 0 0; height: 3px;
+  background: linear-gradient(90deg, rgba(56,189,248,0.5), rgba(167,139,250,0.5));
+  opacity: 0.35;
+}
+.card:hover { transform: translateY(-2px); border-color: rgba(56,189,248,0.4); }
+.card .big { font-size: 26px; letter-spacing: -0.5px; }
+
+/* Pool rows: slide hint on hover */
+.pool-row { transition: background .12s ease, border-color .12s ease, transform .12s ease; }
+.pool-row:hover { background: var(--panel-2); transform: translateX(3px); }
+
+/* Tables: zebra + softer header */
+#compare-table table, #sim-output table, #swap-output table { border-collapse: collapse; }
+#compare-table td, #compare-table th { border-bottom: 1px solid var(--border); padding: 9px 10px; }
+#compare-table tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
+#compare-table th { text-transform: uppercase; font-size: 11px; letter-spacing: 0.6px; border-bottom: 1px solid var(--border); }
+
+/* Section headings with accent bar */
+#dashboard h3, #watchlist-section h3 {
+  display: flex; align-items: center; gap: 8px; font-size: 15px; letter-spacing: 0.2px;
+}
+#dashboard h3::before, #watchlist-section h3::before {
+  content: ""; width: 3px; height: 14px; border-radius: 2px; background: var(--accent);
+}
+
+/* Chips & badges: crisper */
+.chip { border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 700; }
+.badge { border-radius: 999px; }
+
+/* Nav: active-ish pill hover */
+#topnav a { transition: color .12s ease, background .12s ease; }
+
+/* Canvas charts: crisper on dark */
+.chart-box canvas { width: 100%; height: auto; }
+
+/* Watchlist & entry panels: same depth language */
+.entry-panel { background: var(--panel); }
+.watch-row .chip-good { font-size: 12px; }
+
+/* Subtle scrollbar */
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb { background: var(--panel-2); border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Focus visibility for keyboard users */
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+
+/* Market movers */
+#movers-section { margin: 18px 0; }
+.movers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.movers-col { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 12px 14px; }
+.movers-title { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.6px; }
+.movers-title.up { color: var(--good); }
+.movers-title.down { color: var(--bad); }
+.mover-row { display: flex; align-items: baseline; gap: 10px; padding: 7px 6px; border-radius: 8px; cursor: pointer; transition: background .12s ease; }
+.mover-row:hover { background: var(--panel-2); }
+.mover-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mover-price { color: var(--muted); font-size: 13px; }
+.mover-chg { font-weight: 700; min-width: 62px; text-align: right; }
+@media (max-width: 720px) { .movers-grid { grid-template-columns: 1fr; } }
+
+/* ============ v7: bright glassmorphism (pink/ungu/biru) ============ */
+:root {
+  --bg: #7c3aed;
+  --panel: rgba(255, 255, 255, 0.14);
+  --panel-2: rgba(255, 255, 255, 0.22);
+  --border: rgba(255, 255, 255, 0.28);
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.78);
+  --accent: #ffffff;
+  --accent-dim: rgba(255, 255, 255, 0.22);
+  --good: #6ee7b7;
+  --bad: #fda4af;
+  --warn: #fcd34d;
+}
+
+body {
+  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 45%, #db2777 100%) fixed;
+}
+
+/* Glass surfaces */
+.pool-row, #pool-header, .card, .chart-box, #simulator, #swap-cost,
+#compare-section .donut-box, #compare-table table, .movers-col, .entry-panel,
+#topnav, .health, #watchlist .pool-row, #search-results {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* Inputs & selects on glass */
+#search-input, #fee-input, #sim-amount, #swap-amount, #sim-window, #profile-select {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+}
+#search-input::placeholder { color: rgba(255, 255, 255, 0.65); }
+#search-input:focus { box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25); border-color: #fff; }
+select option { color: #1e1b4b; }
+
+/* Primary buttons: white glass, purple text */
+#search-btn, #sim-run, #swap-run, #watch-btn, #fee-apply {
+  background: linear-gradient(180deg, #ffffff, #e9d5ff);
+  color: #6d28d9;
+}
+#search-btn:hover, #sim-run:hover, #swap-run:hover, #watch-btn:hover, #fee-apply:hover { filter: brightness(1.05); }
+
+/* Header gradient text -> solid white for readability */
+header h1 {
+  background: none; -webkit-background-clip: initial; background-clip: initial; color: #fff;
+  text-shadow: 0 2px 12px rgba(0,0,0,0.25);
+}
+.tagline { color: rgba(255, 255, 255, 0.85); }
+
+/* Nav pills */
+#topnav { background: rgba(255, 255, 255, 0.12); }
+#topnav a { color: rgba(255, 255, 255, 0.8); }
+#topnav a:hover { color: #fff; background: rgba(255, 255, 255, 0.18); }
+
+/* Chips & tabs on glass */
+.chip-good { background: rgba(110, 231, 183, 0.2); color: #a7f3d0; }
+.chip-bad { background: rgba(253, 164, 175, 0.2); color: #fecdd3; }
+.chart-tabs { background: rgba(255, 255, 255, 0.14); }
+.chart-tab { color: rgba(255, 255, 255, 0.75); }
+.chart-tab.active { background: rgba(255, 255, 255, 0.25); color: #fff; }
+
+/* Health banners on glass */
+.health-healthy { background: rgba(52, 211, 153, 0.16); border-color: rgba(110, 231, 183, 0.5); }
+.health-healthy b { color: #6ee7b7; }
+.health-cooling { background: rgba(252, 211, 77, 0.14); border-color: rgba(252, 211, 77, 0.5); }
+.health-cooling b { color: #fcd34d; }
+.health-dying { background: rgba(253, 164, 175, 0.16); border-color: rgba(253, 164, 175, 0.55); }
+.health-dying b { color: #fda4af; }
+.health li.info { color: #6ee7b7; }
+.health li.warn { color: #fcd34d; }
+.health li.danger { color: #fda4af; }
+
+/* Badges */
+.badge-warn { background: rgba(252, 211, 77, 0.18); color: #fde68a; }
+.badge-danger { background: rgba(253, 164, 175, 0.2); color: #fecdd3; }
+
+/* Risk banner */
+.risk-banner { background: rgba(253, 164, 175, 0.12); border: 1px solid rgba(253, 164, 175, 0.4); }
+.risk-banner li.warn { color: #fde68a; }
+.risk-banner li.danger { color: #fecdd3; }
+
+/* Movers */
+.movers-title.up { color: #6ee7b7; }
+.movers-title.down { color: #fda4af; }
+
+/* Cards keep hover affordance */
+#pool-header .stat::before { background: linear-gradient(90deg, rgba(255,255,255,0.8), transparent 70%); }
+.card::after { background: linear-gradient(90deg, rgba(255,255,255,0.5), rgba(233,213,255,0.5)); }
+#pool-header .stat:hover, .card:hover { border-color: rgba(255, 255, 255, 0.55); }
+
+/* Links */
+footer a { color: #fff; }
+.link-btn { color: rgba(255, 255, 255, 0.75); }
+
+/* Donut legend text */
+.legend-row { color: #fff; }
+
+/* Mobile fixes */
+@media (max-width: 720px) {
+  #topnav { flex-wrap: wrap; border-radius: 16px; width: 100%; }
+  #topnav a { flex: 1 1 30%; text-align: center; }
+  #compare-table { overflow-x: auto; }
+  #compare-table table { min-width: 640px; }
+}
+
+
+/* Token trust + scenarios */
+.token-trust { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 0; }
+.chip-warn { background: rgba(252, 211, 77, 0.2); color: #fde68a; }
+#scenario-section { margin: 18px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 14px 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+#scenarios table { width: 100%; border-collapse: collapse; }
+#scenarios th, #scenarios td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+#scenarios th:first-child, #scenarios td:first-child { text-align: left; }
+#scenarios th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+
+
+/* Fee presets */
+.fee-presets { display: flex; gap: 4px; }
+.fee-preset { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.3); color: #fff; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; transition: background .12s ease; }
+.fee-preset:hover { background: rgba(255,255,255,0.28); }
+#clmm-hint { margin: 4px 0 0; }
+
+/* CLMM range planner + wallet scanner */
+.range-row input { width: 130px; }
+.range-presets { margin-top: 6px; }
+.range-verdict { margin: 10px 0; }
+#range-output table, #wallet-output table { margin-top: 8px; }
+#wallet-section { margin-top: 18px; }
+#wallet-output a { color: #7dd3fc; }
+
+/* Wallet stats + range/wallet tables use the same card/table language as the pool header */
+#wallet-output .stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+#wallet-output .stat {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+#wallet-output .stat b { display: block; font-size: 18px; letter-spacing: -0.3px; }
+#wallet-output .stat span { color: var(--muted); font-size: 12px; }
+#range-output table, #wallet-output table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#range-output th, #range-output td, #wallet-output th, #wallet-output td {
+  text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--border);
+}
+#range-output th:first-child, #range-output td:first-child,
+#wallet-output th:first-child, #wallet-output td:first-child { text-align: left; }
+#range-output th, #wallet-output th { color: var(--muted); font-weight: 600; }
