@@ -19,6 +19,7 @@
       <a href="#compare-section">Pools</a>
       <a href="#charts-anchor">Analytics</a>
       <a href="#range-section">Range</a>
+      <a href="#h2h-section">VS</a>
       <a href="#simulator">Simulator</a>
       <a href="#wallet-section">Wallet</a>
       <a href="#watchlist-section">Saved</a>
@@ -37,6 +38,7 @@
     <div id="pool-header"></div>
     <div id="health-banner"></div>
     <div id="watch-row"></div>
+    <div id="share-row"></div>
     <div id="entry-panel"></div>
 
     <div class="fee-row">
@@ -144,6 +146,11 @@
       </div>
       <div id="compare-table"></div>
     </div>
+
+    <div id="h2h-section" class="hidden">
+      <h3>Head-to-head</h3>
+      <div id="h2h-output"></div>
+    </div>
   </section>
 
   <section id="movers-section">
@@ -171,5 +178,14 @@
   </footer>
 
   <script src="/app.js"></script>
+  <div id="card-modal" class="hidden">
+    <div id="card-modal-inner">
+      <canvas id="card-canvas" width="1200" height="630"></canvas>
+      <div class="card-modal-actions">
+        <button id="card-download">Download PNG</button>
+        <button id="card-close" class="link-btn">Close</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
