@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LP Lens — Solana LP position planner</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header>
+    <h1>LP Lens</h1>
+    <p class="tagline">Plan a Solana LP position with real numbers: fee income vs impermanent loss, from actual pool history.</p>
+  </header>
+
+  <section id="search-section">
+    <div class="search-row">
+      <input id="search-input" type="text" placeholder="Search a Solana pool or token (e.g. SOL, USDC, BONK…)" autocomplete="off" />
+      <button id="search-btn">Search</button>
+    </div>
+    <div id="search-results"></div>
+  </section>
+
+  <section id="dashboard" class="hidden">
+    <div id="pool-header"></div>
+
+    <div class="fee-row">
+      <label for="fee-input">Pool fee tier (%)</label>
+      <input id="fee-input" type="number" step="0.01" min="0" value="0.25" />
+      <button id="fee-apply">Recalculate</button>
+      <span class="hint">Full-range (x·y=k) position assumed for IL.</span>
+    </div>
+
+    <div class="cards" id="window-cards"></div>
+
+    <div class="charts">
+      <div class="chart-box">
+        <h3>Pool price (daily close)</h3>
+        <canvas id="price-chart" width="640" height="240"></canvas>
+      </div>
+      <div class="chart-box">
+        <h3>IL curve vs price move</h3>
+        <canvas id="il-chart" width="640" height="240"></canvas>
+      </div>
+    </div>
+
+    <div id="simulator">
+      <h3>Position simulator</h3>
+      <div class="sim-row">
+        <label>Deposit (USD) <input id="sim-amount" type="number" min="1" value="1000" /></label>
+        <label>Window
+          <select id="sim-window">
+            <option value="7d">7 days</option>
+            <option value="30d" selected>30 days</option>
+            <option value="90d">90 days</option>
+          </select>
+        </label>
+        <button id="sim-run">Simulate</button>
+      </div>
+      <div id="sim-output"></div>
+    </div>
+
+    <div id="compare-section">
+      <h3>Other pools for the base token</h3>
+      <div id="compare-table"></div>
+    </div>
+  </section>
+
+  <footer>
+    <p>Data provided by <a href="https://www.coingecko.com/" target="_blank" rel="noopener">CoinGecko</a> (onchain DEX data). Estimates are not financial advice; IL figures assume a full-range constant-product position.</p>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
