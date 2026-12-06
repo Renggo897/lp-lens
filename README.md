@@ -18,12 +18,41 @@ Built for the **Long Tail** hackathon (CoinGecko API × Superteam, Dec 1–15
     LP would have felt mid-window,
   - **net return**, fee APR estimate, and annualized volatility.
 - Position simulator: enter a USD amount and replay the window on it, versus a
-  50/50 HODL reference.
+  50/50 HODL reference, plus a **daily yield projection** (fees per day / per
+  30 days at the window's fee APR).
+- **Pool health**: compares the last 7 daily candles against the prior 7 and
+  labels the pool healthy / cooling / dying. Catches the failure mode LPs
+  actually get hurt by: volume drying up (fee income collapses) and dead
+  pools (multiple zero-volume days).
+- **Watchlist with entry marking**: save a pool with its current price, TVL
+  and volume as your entry. When you come back, LP Lens shows price and
+  estimated IL since entry and raises **exit warnings** when TVL, volume or
+  risk flags break down versus your entry. Stored in the browser, no account
+  needed.
+- **Market movers**: top 5 gainers and losers of the last 24h (global market
+  via CoinGecko), each tappable to search that token's Solana pools.
+- **Swap cost check**: estimate what a swap of $X pays on this pool — pool
+  fee plus price impact from a constant-product depth model (TVL ÷ 2 per
+  side). The LP's fee income is the trader's cost; this shows both sides.
+- **Risk-profile ranking**: the comparison table re-ranks for three LP
+  profiles — conservative (deep TVL, pool age, sane turnover first),
+  balanced, and degen (raw fee APR first) — and marks the best pool for the
+  chosen profile. Scoring heuristics are transparent in the UI and the code.
 - Pool comparison: other pools for the same base token, ranked by volume/TVL
   and estimated fee APR, so you can pick the better venue for the same pair.
 
+- Pool health doubles as the honesty check from the "backtester that factors
+  in dead pools" idea: when a replay window contains zero-volume days, the
+  simulator says so and warns that fee estimates assume average volume.
+
 IL figures assume a full-range constant-product (x·y=k) position. The numbers
 must be right and the risk visible — the tool does not promise profits.
+
+## CLMM range planner, watchlist ranges and wallet scan
+
+- **CLMM range planner** (`/api/pools/:address/range`): pick a price range for a concentrated-liquidity position (Orca Whirlpools, Raydium CLMM, Meteora) and see the capital-efficiency multiplier vs full range, the probability the price exits the range in 7/30 days (estimated from the pool's own volatility), expected days in range, and an honest fee comparison. The same multiplier applies to IL and price sensitivity, and the verdict says when a range is too tight for the pool's volatility.
+- **Watchlist exit warnings with ranges**: watch a pool with your CLMM range attached; the exit warning fires when TVL or volume break down vs your entry, a high-risk flag trips, the pool reads dying, or the price leaves your range.
+- **Read-only wallet scan** (`/api/wallet/:address/positions`): paste any Solana address to see public balances and fungible LP tokens with USD values. No wallet connection, no signature, no key, no cost. It uses the free public Solana RPC (override with `SOLANA_RPC`) plus CoinGecko pricing, with on-chain Metaplex metadata as a name fallback. NFT-based CLMM positions (Whirlpools, Raydium CLMM, Meteora DLMM) cannot be read from free public data and are honestly out of scope; the UI links the wallet on Solscan instead.
 
 ## Risk flags
 
@@ -49,6 +78,8 @@ endpoints on the `solana` network:
 - `GET /networks/solana/pools/{address}/ohlcv/day` — daily OHLCV + volume
   history that drives every fee/IL estimate
 - `GET /networks/solana/tokens/{address}/pools` — pool comparison
+- `GET /coins/top_gainers_losers` (Pro) or `GET /coins/markets` (public
+  fallback) — the 24h market movers panel
 
 With `COINGECKO_API_KEY` set, the server uses the Pro API
 (`https://pro-api.coingecko.com/api/v3/onchain`, header `x-cg-pro-api-key`).
