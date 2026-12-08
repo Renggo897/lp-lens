@@ -910,15 +910,23 @@ function verdictLabel() {
   return { text: 'IL BEAT FEES (30D)', color: '#fcd34d' };
 }
 
-// Logo images for the canvas card. Loaded with CORS so the PNG export stays
-// clean; a failed load becomes a letter circle drawn on the canvas itself.
+// Logo images for the canvas card. CORS mode is tried first so the PNG
+// export stays clean; some CDNs only allow plain <img> loads, so on CORS
+// failure the image is loaded without CORS - the on-screen card still shows
+// it, and if that taints the canvas the download re-draws with letter
+// circles. A fully failed load becomes a letter circle drawn on the canvas.
 function loadCardImage(url) {
   return new Promise((resolve) => {
     if (!url) return resolve(null);
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
+    img.onerror = () => {
+      const plain = new Image();
+      plain.onload = () => resolve(plain);
+      plain.onerror = () => resolve(null);
+      plain.src = url;
+    };
     img.src = url;
   });
 }
@@ -942,14 +950,8 @@ function drawCardToken(ctx, img, x, y, r, letter) {
   ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3; ctx.stroke();
 }
 
-async function openVerdictCard() {
-  if (!currentPool || !currentAnalysis) return;
-  const [imgBase, imgQuote] = await Promise.all([
-    loadCardImage(currentPool.logoBase),
-    loadCardImage(currentPool.logoQuote),
-  ]);
+function drawVerdictCard(c, imgBase, imgQuote) {
   const [baseSym, quoteSym] = poolSymbols(currentPool.name);
-  const c = $('#card-canvas');
   const ctx = c.getContext('2d');
   const W = c.width, H = c.height;
   // background: theme gradient + glass panels
@@ -1014,12 +1016,39 @@ async function openVerdictCard() {
   ctx.textAlign = 'right';
   ctx.fillText(new Date().toISOString().slice(0, 10), W - 60, H - 24);
   ctx.textAlign = 'left';
+}
+
+async function openVerdictCard() {
+  if (!currentPool || !currentAnalysis) return;
+  const [imgBase, imgQuote] = await Promise.all([
+    loadCardImage(currentPool.logoBase),
+    loadCardImage(currentPool.logoQuote),
+  ]);
+  const c = $('#card-canvas');
+  drawVerdictCard(c, imgBase, imgQuote);
 
   $('#card-modal').classList.remove('hidden');
   $('#card-download').onclick = () => {
+    let url;
+    try {
+      url = c.toDataURL('image/png');
+    } catch (_) {
+      // Canvas tainted by a logo loaded without CORS: re-draw on a clean
+      // canvas with letter circles instead of the images.
+      const clean = document.createElement('canvas');
+      clean.width = c.width; clean.height = c.height;
+      drawVerdictCard(clean, null, null);
+      try {
+        url = clean.toDataURL('image/png');
+      } catch (e2) {
+        $('#share-row .hint').textContent = 'PNG export was blocked by the browser.';
+        return;
+      }
+    }
+    const p = currentPool;
     const a = document.createElement('a');
     a.download = `lp-lens-${(p.name || 'pool').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-verdict.png`;
-    a.href = c.toDataURL('image/png');
+    a.href = url;
     a.click();
     $('#share-row .hint').textContent = 'Card downloaded.';
   };
