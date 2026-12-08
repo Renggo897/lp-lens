@@ -49,6 +49,22 @@ function fmtPct(x, digits = 2) {
   return x.toFixed(digits) + '%';
 }
 
+// Token logos: image URLs are attached by the API layer (GeckoTerminal /
+// CoinGecko images). A missing or broken logo falls back to a letter circle.
+function logoHtml(url, sym) {
+  const l = (sym || '?').replace(/[^A-Za-z0-9$]/g, '').slice(0, 3).toUpperCase() || '?';
+  const img = url ? `<img src="${url}" alt="" loading="lazy" onerror="this.remove()">` : '';
+  return `<span class="token-logo"><span class="logo-letter">${l}</span>${img}</span>`;
+}
+function poolSymbols(name) {
+  const parts = String(name || '').split('/').map((s) => s.trim());
+  return [parts[0] || '?', parts[1] || ''];
+}
+function pairLogosHtml(name, logoBase, logoQuote, size) {
+  const [bs, qs] = poolSymbols(name);
+  return `<span class="token-pair${size ? ' token-pair-' + size : ''}">${logoHtml(logoBase, bs)}${logoHtml(logoQuote, qs)}</span>`;
+}
+
 function cls(x) {
   return x == null ? '' : x >= 0 ? 'good' : 'bad';
 }
@@ -110,8 +126,8 @@ async function doSearch() {
       const tvl = parseFloat(a.reserve_in_usd || '0');
       const vol = parseFloat(a.volume_usd?.h24 || '0');
       const dex = p.relationships?.dex?.data?.id || '';
-      row.innerHTML = `<div><b>${a.name}</b> <span class="meta">${dex}</span> ${riskBadges(p.risk)}</div>
-        <div class="meta">TVL ${fmtUsd(tvl)} · 24h vol ${fmtUsd(vol)}</div>`;
+      row.innerHTML = `${pairLogosHtml(a.name, p.logoBase, p.logoQuote)}<div class="pool-row-text"><div><b>${a.name}</b> <span class="meta">${dex}</span> ${riskBadges(p.risk)}</div>
+        <div class="meta">TVL ${fmtUsd(tvl)} · 24h vol ${fmtUsd(vol)}</div></div>`;
       row.onclick = () => loadPool(a.address);
       box.appendChild(row);
     }
@@ -150,7 +166,7 @@ function renderDashboard() {
   const traders = p.transactionsH24 && p.transactionsH24.traders != null ? p.transactionsH24.traders : null;
   $('#pool-header').innerHTML = `
     <div class="crumb">WORKSPACE / POOL OVERVIEW</div>
-    <h2>${p.name}</h2>
+    <h2 class="pool-title">${pairLogosHtml(p.name, p.logoBase, p.logoQuote, 'lg')} ${p.name}</h2>
     <div class="addr">${p.address}</div>
     <div class="stats">
       <div class="stat"><b>${fmtUsd(p.tvlUsd)}</b><span>TVL</span></div>
@@ -271,6 +287,8 @@ function renderWatchRow() {
         addr: currentPool.address,
         name: currentPool.name,
         dex: currentPool.dex,
+        logoBase: currentPool.logoBase || null,
+        logoQuote: currentPool.logoQuote || null,
         entryPrice,
         tvlUsd: currentPool.tvlUsd,
         volumeH24Usd: currentPool.volumeH24Usd,
@@ -369,8 +387,8 @@ async function renderWatchlist() {
   box.innerHTML = rows.map(({ w, tvl, vol, alerts }) => {
     const warn = alerts.length ? `<span class="badge badge-warn">⚠ ${alerts.join(' · ')}</span>` : '<span class="chip chip-good">holding</span>';
     return `<div class="pool-row" data-addr="${w.addr}">
-      <div><b>${w.name}</b> <span class="meta">${w.dex || ''}</span> ${warn}</div>
-      <div class="meta">TVL ${tvl != null ? fmtUsd(tvl) : '—'} · 24h vol ${vol != null ? fmtUsd(vol) : '—'} · entry ${fmtAgo(w.ts)}</div>
+      ${pairLogosHtml(w.name, w.logoBase, w.logoQuote)}<div class="pool-row-text"><div><b>${w.name}</b> <span class="meta">${w.dex || ''}</span> ${warn}</div>
+      <div class="meta">TVL ${tvl != null ? fmtUsd(tvl) : '—'} · 24h vol ${vol != null ? fmtUsd(vol) : '—'} · entry ${fmtAgo(w.ts)}</div></div>
     </div>`;
   }).join('');
   box.querySelectorAll('.pool-row').forEach((r) => { r.onclick = () => loadPool(r.dataset.addr); });
@@ -618,7 +636,7 @@ function renderCompare(dangerCount) {
       if (!danger && !bestShown) { best = ' <span class="chip chip-good">best for profile</span>'; bestShown = true; }
       const vs = p.address !== currentPool.address ? ` <button class="vs-btn" data-addr="${p.address}" title="Compare head-to-head with the loaded pool">VS</button>` : '';
       return `<tr class="clickable${danger ? ' danger-row hidden-danger' : ''}" data-addr="${p.address}" title="${p.risk.map((f) => f.text).join(' · ')}">
-        <td>${p.name} <span class="meta">(${p.dex || ''})</span>${best} ${riskBadges(p.risk)}${vs}</td>
+        <td>${pairLogosHtml(p.name, p.logoBase, p.logoQuote)} ${p.name} <span class="meta">(${p.dex || ''})</span>${best} ${riskBadges(p.risk)}${vs}</td>
         <td>${fmtUsd(p.tvlUsd)}</td>
         <td>${fmtUsd(p.volumeH24Usd)}</td>
         <td>${(ratio * 100).toFixed(1)}%</td>
@@ -841,7 +859,7 @@ async function runWallet() {
   try {
     const d = await api(`/api/wallet/${addr}/positions`);
     const rows = d.positions.slice(0, 25).map((x) => `<tr>
-      <td>${x.name || '—'} <span class="meta">${x.symbol || ''}</span> ${x.isLp ? '<span class="chip chip-warn">LP token</span>' : ''}</td>
+      <td>${logoHtml(x.image, x.symbol)} ${x.name || '—'} <span class="meta">${x.symbol || ''}</span> ${x.isLp ? '<span class="chip chip-warn">LP token</span>' : ''}</td>
       <td>${x.amount >= 1000 ? x.amount.toLocaleString(undefined, { maximumFractionDigits: 2 }) : Number(x.amount.toPrecision(4))}</td>
       <td>${x.priceUsd != null ? '$' + (x.priceUsd >= 0.01 ? x.priceUsd.toFixed(4) : x.priceUsd.toPrecision(3)) : '—'}</td>
       <td>${x.valueUsd != null ? fmtUsd(x.valueUsd) : '—'}</td>
@@ -892,8 +910,45 @@ function verdictLabel() {
   return { text: 'IL BEAT FEES (30D)', color: '#fcd34d' };
 }
 
-function openVerdictCard() {
+// Logo images for the canvas card. Loaded with CORS so the PNG export stays
+// clean; a failed load becomes a letter circle drawn on the canvas itself.
+function loadCardImage(url) {
+  return new Promise((resolve) => {
+    if (!url) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function drawCardToken(ctx, img, x, y, r, letter) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x + r, y + r, r, 0, 7); ctx.clip();
+  if (img) {
+    ctx.drawImage(img, x, y, r * 2, r * 2);
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(x, y, r * 2, r * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 24px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(letter, x + r, y + r + 9);
+    ctx.textAlign = 'left';
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(x + r, y + r, r, 0, 7);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 3; ctx.stroke();
+}
+
+async function openVerdictCard() {
   if (!currentPool || !currentAnalysis) return;
+  const [imgBase, imgQuote] = await Promise.all([
+    loadCardImage(currentPool.logoBase),
+    loadCardImage(currentPool.logoQuote),
+  ]);
+  const [baseSym, quoteSym] = poolSymbols(currentPool.name);
   const c = $('#card-canvas');
   const ctx = c.getContext('2d');
   const W = c.width, H = c.height;
@@ -907,12 +962,15 @@ function openVerdictCard() {
 
   const p = currentPool, w = currentAnalysis.windows['30d'] || {};
   const v = verdictLabel();
+  // token pair logos, overlapped like DEX UIs show them
+  drawCardToken(ctx, imgBase, 60, 52, 34, (baseSym || '?').slice(0, 3).toUpperCase());
+  drawCardToken(ctx, imgQuote, 110, 52, 34, (quoteSym || '?').slice(0, 3).toUpperCase());
   ctx.fillStyle = '#ffffff';
   ctx.font = '700 44px system-ui, sans-serif';
-  ctx.fillText(p.name || 'Pool', 60, 100);
+  ctx.fillText(p.name || 'Pool', 200, 100);
   ctx.font = '500 24px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.fillText(`${p.dex || ''} · TVL ${fmtUsd(p.tvlUsd)} · 24h vol ${fmtUsd(p.volumeH24Usd)}`, 60, 140);
+  ctx.fillText(`${p.dex || ''} · TVL ${fmtUsd(p.tvlUsd)} · 24h vol ${fmtUsd(p.volumeH24Usd)}`, 200, 140);
 
   // verdict chip
   ctx.font = '800 34px system-ui, sans-serif';
@@ -1024,7 +1082,7 @@ async function runH2H(otherAddr) {
     }
     out.innerHTML = `
       <table class="h2h-table">
-        <tr><th></th><th>${A.pool.name} <span class="meta">(${A.pool.dex || ''})</span></th><th>${B.pool.name} <span class="meta">(${B.pool.dex || ''})</span></th></tr>
+        <tr><th></th><th>${pairLogosHtml(A.pool.name, A.pool.logoBase, A.pool.logoQuote)} ${A.pool.name} <span class="meta">(${A.pool.dex || ''})</span></th><th>${pairLogosHtml(B.pool.name, B.pool.logoBase, B.pool.logoQuote)} ${B.pool.name} <span class="meta">(${B.pool.dex || ''})</span></th></tr>
         ${rows.join('')}
       </table>
       <div class="risk-banner range-verdict"><b>Head-to-head verdict:</b> ${verdict}</div>
@@ -1045,7 +1103,7 @@ async function renderMovers() {
         <h4 class="movers-title ${kind}">${title}</h4>
         ${list.map((c) => `
           <div class="mover-row" data-symbol="${c.symbol}" title="Search ${c.symbol} pools on Solana">
-            <span class="mover-name"><b>${c.symbol}</b> <span class="meta">${c.name}</span></span>
+            <span class="mover-name">${logoHtml(c.image, c.symbol)}<b>${c.symbol}</b> <span class="meta">${c.name}</span></span>
             <span class="mover-price">$${c.price >= 1 ? c.price.toLocaleString(undefined, { maximumFractionDigits: 2 }) : c.price.toPrecision(3)}</span>
             <span class="mover-chg ${kind === 'up' ? 'good' : 'bad'}">${c.changePct >= 0 ? '+' : ''}${c.changePct.toFixed(1)}%</span>
           </div>`).join('')}
