@@ -28,11 +28,11 @@ async function get(pathWithQuery) {
 }
 
 function searchPools(query) {
-  return get(`/search/pools?query=${encodeURIComponent(query)}&network=solana&page=1`);
+  return get(`/search/pools?query=${encodeURIComponent(query)}&network=solana&page=1&include=base_token,quote_token`);
 }
 
 function getPool(address) {
-  return get(`/networks/solana/pools/${address}`);
+  return get(`/networks/solana/pools/${address}?include=base_token,quote_token`);
 }
 
 function getPoolOhlcvDay(address, limit) {
@@ -54,7 +54,7 @@ function getMultiTokens(mints) {
 }
 
 function getTokenPools(tokenAddress) {
-  return get(`/networks/solana/tokens/${tokenAddress}/pools?page=1`);
+  return get(`/networks/solana/tokens/${tokenAddress}/pools?page=1&include=base_token,quote_token`);
 }
 
 // Top gainers/losers (24h). Pro has a dedicated endpoint (top 30 each within
@@ -73,6 +73,7 @@ async function getMovers() {
       const pick = (c) => ({
         name: c.name,
         symbol: (c.symbol || '').toUpperCase(),
+        image: c.image || null,
         price: c.usd,
         changePct: c.usd_24h_change,
       });
@@ -90,6 +91,7 @@ async function getMovers() {
   const pick = (c) => ({
     name: c.name,
     symbol: (c.symbol || '').toUpperCase(),
+    image: c.image || null,
     price: c.current_price,
     changePct: c.price_change_percentage_24h_in_currency,
   });
