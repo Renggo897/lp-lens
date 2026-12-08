@@ -32,12 +32,57 @@
     }
   }
 
-  const searchPools = (q) => gt(`/search/pools?query=${encodeURIComponent(q)}&network=solana&page=1`);
-  const getPool = (a) => gt(`/networks/solana/pools/${a}`);
+  const searchPools = (q) => gt(`/search/pools?query=${encodeURIComponent(q)}&network=solana&page=1&include=base_token,quote_token`);
+
+  // Token logos come from the `included` token resources GeckoTerminal
+  // returns when a pool endpoint is called with include=base_token,quote_token
+  // (no extra request). If a response lacks included data, one batched
+  // multi-tokens call fills the gap. Broken image URLs fall back to letter
+  // circles in the UI.
+  function logosFromIncluded(res) {
+    const byMint = {};
+    for (const t of res?.included || []) {
+      if (t.type === 'token') byMint[t.id.replace('solana_', '')] = t.attributes?.image_url || null;
+    }
+    return byMint;
+  }
+  async function fetchLogoMap(mints) {
+    const uniq = [...new Set(mints.filter(Boolean))];
+    const byMint = {};
+    for (let i = 0; i < uniq.length; i += 30) {
+      try {
+        const d = await getMultiTokens(uniq.slice(i, i + 30));
+        for (const t of d.data || []) {
+          byMint[t.id.replace('solana_', '')] = t.attributes?.image_url || null;
+        }
+      } catch (_) { /* logos unavailable - letter fallback */ }
+    }
+    return byMint;
+  }
+  const rawPairMints = (p) => [p.relationships?.base_token?.data?.id, p.relationships?.quote_token?.data?.id]
+    .filter(Boolean).map((s) => s.replace('solana_', ''));
+  async function attachPoolLogos(pools, res) {
+    let byMint = logosFromIncluded(res);
+    if (!Object.keys(byMint).length) byMint = await fetchLogoMap(pools.flatMap(rawPairMints));
+    for (const p of pools) {
+      const [b, q] = rawPairMints(p);
+      p.logoBase = b ? byMint[b] || null : null;
+      p.logoQuote = q ? byMint[q] || null : null;
+    }
+  }
+  async function attachSummaryLogos(summaries, res) {
+    let byMint = logosFromIncluded(res);
+    if (!Object.keys(byMint).length) byMint = await fetchLogoMap(summaries.flatMap((s) => [s.baseToken, s.quoteToken]));
+    for (const s of summaries) {
+      s.logoBase = s.baseToken ? byMint[s.baseToken] || null : null;
+      s.logoQuote = s.quoteToken ? byMint[s.quoteToken] || null : null;
+    }
+  }
+  const getPool = (a) => gt(`/networks/solana/pools/${a}?include=base_token,quote_token`);
   const getPoolOhlcvDay = (a, n) => gt(`/networks/solana/pools/${a}/ohlcv/day?aggregate=1&currency=usd&limit=${n}`);
   const getPoolOhlcvHour = (a, n) => gt(`/networks/solana/pools/${a}/ohlcv/hour?aggregate=1&currency=usd&limit=${n}`);
   const getTokenInfo = (a) => gt(`/networks/solana/tokens/${a}/info`);
-  const getTokenPools = (a) => gt(`/networks/solana/tokens/${a}/pools?page=1`);
+  const getTokenPools = (a) => gt(`/networks/solana/tokens/${a}/pools?page=1&include=base_token,quote_token`);
   const getMultiTokens = (mints) => gt(`/networks/solana/tokens/multi/${mints.slice(0, 30).map(encodeURIComponent).join(',')}`);
 
   async function getMovers() {
@@ -51,6 +96,7 @@
     const pick = (c) => ({
       name: c.name,
       symbol: (c.symbol || '').toUpperCase(),
+      image: c.image || null,
       price: c.current_price,
       changePct: c.price_change_percentage_24h_in_currency,
     });
@@ -131,6 +177,7 @@
           byMint[t.id.replace('solana_', '')] = {
             name: a2.name || null,
             symbol: a2.symbol || null,
+            image: a2.image_url || null,
             priceUsd: a2.price_usd != null ? parseFloat(a2.price_usd) : null,
           };
         }
@@ -142,7 +189,7 @@
       const label = `${meta.name || ''} ${meta.symbol || ''}`;
       const isLp = LP_RE.test(label);
       const valueUsd = meta.priceUsd != null ? h.amount * meta.priceUsd : null;
-      return { mint: h.mint, name: meta.name || null, symbol: meta.symbol || null, amount: h.amount, priceUsd: meta.priceUsd ?? null, valueUsd, isLp };
+      return { mint: h.mint, name: meta.name || null, symbol: meta.symbol || null, image: meta.image || null, amount: h.amount, priceUsd: meta.priceUsd ?? null, valueUsd, isLp };
     });
     const lpPositions = positions.filter((x) => x.isLp);
     const lpValueUsd = lpPositions.reduce((a, x) => a + (x.valueUsd || 0), 0);
@@ -172,6 +219,7 @@
       for (const p of data.data || []) {
         p.risk = planner.riskForPool(planner.poolSummary(p));
       }
+      await attachPoolLogos((data.data || []).slice(0, 12), data);
       return data;
     }
 
@@ -192,12 +240,14 @@
       const analysis = planner.analyzePool(candles, tvl, fee);
       const health = planner.poolHealth(candles);
       const summary = planner.poolSummary(pool.data);
+      await attachSummaryLogos([summary], pool);
       let tokenInfo = null;
       if (summary.baseToken) {
         try {
           const ti = await getTokenInfo(summary.baseToken);
           const a = ti?.data?.attributes || {};
           tokenInfo = {
+            image: a.image_url || null,
             name: a.name || null,
             symbol: a.symbol || null,
             gtScore: a.gt_score != null ? Math.round(a.gt_score * 10) / 10 : null,
@@ -220,6 +270,7 @@
       const fee = parseFloat(url.searchParams.get('fee') || '0.0025');
       const data = await getTokenPools(parts[2]);
       const pools = (data.data || []).slice(0, 10).map((p) => planner.poolSummary(p));
+      await attachSummaryLogos(pools, data);
       const hidden = pools.filter((p) => p.risk.some((f) => f.level === 'danger')).length;
       return { pools, fee, dangerCount: hidden };
     }
@@ -270,11 +321,15 @@
           window30: planner.analyzeWindow(candles.slice(-31), tvl, fee),
           health: planner.poolHealth(candles),
           price: candles.length ? candles[candles.length - 1].c : null,
+          _res: pool,
         };
       }
       // sequential: two pools x two calls at once trips the public rate limit
       const sa = await side(a);
       const sb = await side(b);
+      await attachSummaryLogos([sa.pool], sa._res);
+      await attachSummaryLogos([sb.pool], sb._res);
+      delete sa._res; delete sb._res;
       return { a: sa, b: sb, fee };
     }
 
