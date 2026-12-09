@@ -574,3 +574,25 @@ footer a { color: #fff; }
 #card-modal-inner { max-width: 92vw; }
 #card-canvas { width: min(920px, 92vw); height: auto; border-radius: 16px; box-shadow: 0 12px 48px rgba(0,0,0,0.5); }
 .card-modal-actions { display: flex; gap: 12px; justify-content: center; margin-top: 12px; }
+
+/* ============ v8: livelier site background (still bright, light on GPU) ============ */
+body {
+  background:
+    radial-gradient(900px 600px at 8% 6%, rgba(56, 189, 248, 0.55), transparent 60%),
+    radial-gradient(800px 600px at 95% 12%, rgba(244, 114, 182, 0.55), transparent 60%),
+    radial-gradient(900px 700px at 80% 95%, rgba(251, 146, 60, 0.38), transparent 60%),
+    radial-gradient(800px 600px at 5% 90%, rgba(34, 211, 238, 0.35), transparent 60%),
+    linear-gradient(135deg, #2563eb 0%, #7c3aed 45%, #db2777 100%);
+  background-attachment: fixed;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 200% 200%;
+  animation: bgshift 24s ease-in-out infinite alternate;
+}
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.2px, transparent 1.4px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(180deg, rgba(0,0,0,0.9), rgba(0,0,0,0.15));
+  -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.9), rgba(0,0,0,0.15));
+}
+@keyframes bgshift { from { background-position: 0 0, 0 0, 0 0, 0 0, 0% 0%; } to { background-position: 0 0, 0 0, 0 0, 0 0, 100% 100%; } }
+@media (prefers-reduced-motion: reduce) { body { animation: none; } }
