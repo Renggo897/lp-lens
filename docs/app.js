@@ -954,13 +954,34 @@ function drawVerdictCard(c, imgBase, imgQuote) {
   const [baseSym, quoteSym] = poolSymbols(currentPool.name);
   const ctx = c.getContext('2d');
   const W = c.width, H = c.height;
-  // background: theme gradient + glass panels
+  // background: aurora gradient matching the site, glowing orbs, fine grid, sparkles
   const g = ctx.createLinearGradient(0, 0, W, H);
-  g.addColorStop(0, '#4f46e5'); g.addColorStop(0.5, '#a21caf'); g.addColorStop(1, '#2563eb');
+  g.addColorStop(0, '#2563eb'); g.addColorStop(0.5, '#7c3aed'); g.addColorStop(1, '#db2777');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  ctx.beginPath(); ctx.arc(W - 80, 60, 220, 0, 7); ctx.fill();
-  ctx.beginPath(); ctx.arc(60, H - 40, 180, 0, 7); ctx.fill();
+  const orb = (x, y, r, c0) => {
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, c0); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = rg; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  orb(W - 120, 40, 360, 'rgba(56,189,248,0.55)');
+  orb(40, H - 20, 340, 'rgba(34,211,238,0.35)');
+  orb(W * 0.55, H * 0.55, 300, 'rgba(244,114,182,0.30)');
+  orb(W - 40, H - 20, 320, 'rgba(251,146,60,0.35)');
+  // soft diagonal light sweep
+  const sw = ctx.createLinearGradient(0, 0, W, H * 0.6);
+  sw.addColorStop(0, 'rgba(255,255,255,0.14)'); sw.addColorStop(0.5, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sw; ctx.fillRect(0, 0, W, H);
+  // fine grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  // sparkles
+  [[880, 70, 5], [940, 150, 3], [820, 120, 3], [1000, 60, 4], [900, 520, 4], [980, 470, 3], [700, 40, 3], [610, 600, 3]]
+    .forEach(([x, y, r]) => { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); });
+  // darken the lower half a little so small text stays readable
+  const dk = ctx.createLinearGradient(0, H * 0.45, 0, H);
+  dk.addColorStop(0, 'rgba(15,10,40,0)'); dk.addColorStop(1, 'rgba(15,10,40,0.45)');
+  ctx.fillStyle = dk; ctx.fillRect(0, 0, W, H);
 
   const p = currentPool, w = currentAnalysis.windows['30d'] || {};
   const v = verdictLabel();
@@ -994,8 +1015,9 @@ function drawVerdictCard(c, imgBase, imgQuote) {
   ctx.font = '500 20px system-ui, sans-serif';
   stats.forEach(([k, val], i) => {
     const x = 60 + (i % 3) * 370, y = 300 + Math.floor(i / 3) * 120;
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillStyle = 'rgba(15,10,40,0.38)';
     ctx.beginPath(); ctx.roundRect(x, y, 340, 96, 16); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.font = '500 18px system-ui, sans-serif';
     ctx.fillText(k, x + 20, y + 32);
