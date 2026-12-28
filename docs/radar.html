@@ -95,6 +95,7 @@
     .ep-latency { display: flex; align-items: baseline; gap: 6px; }
     .ep-latency b { font-size: clamp(26px, 6vw, 34px); line-height: 1; letter-spacing: -1px; font-weight: 800; }
     .ep-latency span { font-size: 13px; color: var(--muted); }
+    .ep-latency b.none { opacity: .5; font-size: 26px; }
     .ep-why { margin: 0; font-size: 13px; line-height: 1.4; }
     .ep-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: auto; }
     .ep-note { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
@@ -271,7 +272,9 @@
     const tested = Object.keys(row).length > 0;
     const state = tested ? stateOf(row) : 'idle';
     const label = !tested ? 'not tested' : state === 'live' ? 'answers' : state === 'timeout' ? 'no reply' : 'refused';
-    const latency = row.balance ? '<div class="ep-latency"><b>' + row.ms + '</b><span>ms</span></div>' : '';
+    const latency = row.balance
+      ? '<div class="ep-latency"><b>' + row.ms + '</b><span>ms</span></div>'
+      : '<div class="ep-latency"><b class="none">—</b><span>no reading</span></div>';
     const tokens = !tested ? '' : row.tokens
       ? '<span class="chip chip-good">token accounts ok</span>'
       : '<span class="chip chip-bad">token accounts blocked</span>';
