@@ -164,6 +164,16 @@
     </div>
   </section>
 
+  <section id="custom">
+    <h3>Your own endpoint (optional)</h3>
+    <p class="hint">Run Lantern locally, or paste a provider URL that carries your own key. The radar tests it first, and the balance check uses it before any public endpoint.</p>
+    <div class="search-row">
+      <input id="rpc-url" type="text" placeholder="http://127.0.0.1:8899 or https://your-provider.example/..." autocomplete="off" spellcheck="false" />
+      <button id="rpc-save">Save endpoint</button>
+    </div>
+    <p class="hint" id="rpc-state">No custom endpoint saved.</p>
+  </section>
+
   <section id="endpoints">
     <h3>Endpoints</h3>
     <p class="hint">Green answers, red refuses, amber never replied. Latency is one request, not a benchmark. The bars under each card are your last runs, so a flaky provider shows up as a gap instead of a surprise.</p>
@@ -202,6 +212,7 @@
     { url: 'https://solana.api.onfinality.io/public', why: 'No cross-origin headers, so the browser blocks the call itself.' },
     { url: 'https://solana-mainnet.public.blastapi.io', why: 'Same story: the connection never completes from a page.' },
   ];
+  const CUSTOM_KEY = 'lplens-radar-rpc';
   const SAMPLE = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
   const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
   const HISTORY_KEY = 'lplens-radar-v1';
@@ -235,6 +246,23 @@
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  function customUrl() {
+    try { return (localStorage.getItem(CUSTOM_KEY) || '').trim(); } catch (_) { return ''; }
+  }
+  function endpointList() {
+    const list = ENDPOINTS.slice();
+    const c = customUrl();
+    if (c) list.unshift({ url: c, why: 'Your own endpoint. Tested first, and used first by the balance check.', custom: true });
+    return list;
+  }
+  function syncCustomUi() {
+    const c = customUrl();
+    const input = $('#rpc-url');
+    if (input && c) input.value = c;
+    const state = $('#rpc-state');
+    if (state) state.textContent = c ? ('Using ' + c + ' first.') : 'No custom endpoint saved.';
   }
 
   function history() {
@@ -279,7 +307,7 @@
       ? '<span class="chip chip-good">token accounts ok</span>'
       : '<span class="chip chip-bad">token accounts blocked</span>';
     return '<article class="ep-card is-' + state + '">'
-      + '<div class="ep-head"><div class="ep-name">' + ep.url.replace('https://', '') + '<small>' + (row.endpointHost || '') + '</small></div>'
+      + '<div class="ep-head"><div class="ep-name">' + ep.url.replace(/^https?:\/\//, '') + (ep.custom ? '<small>your endpoint</small>' : '') + '</div>'
       + '<span class="pill pill-' + state + '">' + label + '</span></div>'
       + latency
       + '<p class="ep-why">' + ep.why + '</p>'
@@ -290,17 +318,18 @@
 
   function render(rows, checkedAt) {
     const grid = $('#grid');
-    grid.innerHTML = ENDPOINTS.map((ep) => card(ep, rows[ep.url] || {})).join('');
-    const live = ENDPOINTS.filter((ep) => (rows[ep.url] || {}).balance).length;
-    const tokensOk = ENDPOINTS.filter((ep) => (rows[ep.url] || {}).tokens).length;
-    const anyTested = ENDPOINTS.some((ep) => Object.keys(rows[ep.url] || {}).length > 0);
+    const list = endpointList();
+    grid.innerHTML = list.map((ep) => card(ep, rows[ep.url] || {})).join('');
+    const live = list.filter((ep) => (rows[ep.url] || {}).balance).length;
+    const tokensOk = list.filter((ep) => (rows[ep.url] || {}).tokens).length;
+    const anyTested = list.some((ep) => Object.keys(rows[ep.url] || {}).length > 0);
     $('#live-count').textContent = anyTested ? live : '—';
-    $('#live-of').textContent = 'of ' + ENDPOINTS.length + ' live';
+    $('#live-of').textContent = 'of ' + list.length + ' live';
     let line;
     if (!anyTested) line = 'Run the check to see which free Solana endpoints answer this browser.';
     else if (live === 0) line = 'No free endpoint answered this browser. Every Solana read in the app needs a server-side call.';
-    else if (live === ENDPOINTS.length) line = 'All endpoints answered. The browser can read balances without a proxy.';
-    else line = 'Only ' + live + ' of ' + ENDPOINTS.length + ' free Solana endpoints answer a browser. ' + tokensOk + ' of ' + ENDPOINTS.length + ' allow reading token accounts, which is what a wallet scan needs.';
+    else if (live === list.length) line = 'All endpoints answered. The browser can read balances without a proxy.';
+    else line = 'Only ' + live + ' of ' + list.length + ' endpoints answer this browser. ' + tokensOk + ' of ' + list.length + ' allow reading token accounts, which is what a wallet scan needs.';
     $('#hero-line').textContent = line;
     $('#stamp').textContent = 'checked ' + new Date(checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
@@ -311,7 +340,7 @@
     btn.textContent = 'Checking…';
     $('#hero-line').textContent = 'Calling six endpoints, two methods each…';
     const rows = {};
-    for (const ep of ENDPOINTS) {
+    for (const ep of endpointList()) {
       const row = { balance: false, tokens: false, ms: null, note: '', timeout: false };
       try {
         const r = await call(ep.url, 'getBalance', [SAMPLE]);
@@ -330,7 +359,7 @@
       rows[ep.url] = row;
       render(rows, Date.now()); // progressive: each card fills in as it answers
     }
-    best = ENDPOINTS
+    best = endpointList()
       .map((ep) => ({ url: ep.url, ms: rows[ep.url].ms, ok: rows[ep.url].balance }))
       .filter((x) => x.ok)
       .sort((a, b) => a.ms - b.ms)[0] || null;
@@ -347,7 +376,8 @@
       out.innerHTML = '<p class="error">That does not look like a Solana address (base58, 32-44 chars).</p>';
       return;
     }
-    const order = best ? [best.url, ...ENDPOINTS.map((e) => e.url).filter((u) => u !== best.url)] : ENDPOINTS.map((e) => e.url);
+    const all = endpointList().map((e) => e.url);
+    const order = best ? [best.url, ...all.filter((u) => u !== best.url)] : all;
     out.innerHTML = '<p class="hint">Reading balance…</p>';
     let lastErr = null;
     for (const endpoint of order) {
@@ -366,12 +396,20 @@
     out.innerHTML = '<p class="error">No endpoint answered: ' + (lastErr ? lastErr.message : 'all failed') + '</p>';
   }
 
+  $('#rpc-save').onclick = () => {
+    const raw = ($('#rpc-url').value || '').trim().replace(/\/+$/, '');
+    if (raw && !/^https?:\/\//i.test(raw)) { $('#rpc-state').textContent = 'Use a full URL starting with http:// or https://'; return; }
+    try { raw ? localStorage.setItem(CUSTOM_KEY, raw) : localStorage.removeItem(CUSTOM_KEY); } catch (_) {}
+    syncCustomUi();
+    render({}, Date.now());
+  };
   $('#run').onclick = run;
   $('#bal').onclick = readBalance;
   $('#addr').addEventListener('keydown', (e) => e.key === 'Enter' && readBalance());
 
   // Show the last stored run immediately, so the page is never a blank table.
   (function init() {
+    syncCustomUi();
     const h = history();
     if (h.length) render(h[h.length - 1].rows, h[h.length - 1].t);
     else render({}, Date.now());
