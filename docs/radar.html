@@ -4,37 +4,174 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>RPC Radar — LP Lens</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><circle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%2358e1b0%22/></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><circle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%2338bdf8%22/></svg>" />
   <link rel="stylesheet" href="style.css?v=7" />
+  <style>
+    /* RPC Radar — page styles only. Reuses the LP Lens theme (glass panels,
+       the same gradient body, the same type scale) from style.css. */
+    #topnav a.active { background: rgba(255,255,255,0.24); }
+
+    .hero {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      padding: 18px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 18px;
+    }
+    .hero-num { display: flex; align-items: baseline; gap: 8px; min-width: 190px; }
+    .hero-num b {
+      font-size: 46px; line-height: 1; letter-spacing: -1.5px; font-weight: 800;
+      background: linear-gradient(90deg, #ffffff, #dbeafe);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero-num span { font-size: 15px; color: var(--muted); }
+    .hero-body { flex: 1 1 320px; min-width: 0; }
+    .hero-line { margin: 0 0 4px; font-size: 15px; }
+    .hero-sub { margin: 0; color: var(--muted); font-size: 13px; }
+    .hero-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+    #run {
+      background: linear-gradient(180deg, #ffffff, #e9d5ff);
+      color: #3b1d63; border: none; border-radius: 999px;
+      padding: 10px 20px; font-weight: 700; font-size: 14px; cursor: pointer;
+      transition: transform .06s ease, filter .15s ease;
+    }
+    #run:hover { filter: brightness(1.05); }
+    #run:active { transform: translateY(1px); }
+    #run[disabled] { opacity: .6; cursor: default; }
+    .stamp { color: var(--muted); font-size: 12px; }
+
+    .ep-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .ep-card {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      padding: 14px 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      position: relative;
+      overflow: hidden;
+      transition: transform .15s ease, border-color .15s ease;
+    }
+    .ep-card::before {
+      content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.55), rgba(233,213,255,0.35));
+      opacity: .5;
+    }
+    .ep-card.is-live::before { background: linear-gradient(90deg, #6ee7b7, rgba(110,231,183,0.1)); opacity: .95; }
+    .ep-card.is-blocked::before { background: linear-gradient(90deg, #fda4af, rgba(253,164,175,0.1)); opacity: .95; }
+    .ep-card.is-timeout::before { background: linear-gradient(90deg, #fde68a, rgba(253,230,138,0.1)); opacity: .95; }
+    .ep-card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.45); }
+
+    .ep-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .ep-name {
+      font-weight: 800; font-size: 16px; letter-spacing: -0.2px;
+      overflow-wrap: anywhere; line-height: 1.25; min-width: 0;
+    }
+    .ep-name small { display: block; font-weight: 500; font-size: 11px; color: var(--muted); letter-spacing: 0; margin-top: 2px; }
+    .pill {
+      flex: 0 0 auto; border-radius: 999px; padding: 4px 10px;
+      font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px;
+      white-space: nowrap;
+    }
+    .pill-live { background: rgba(110,231,183,0.22); color: #bbf7d0; }
+    .pill-blocked { background: rgba(253,164,175,0.22); color: #fecdd3; }
+    .pill-timeout { background: rgba(253,230,138,0.22); color: #fde68a; }
+    .pill-idle { background: rgba(255,255,255,0.16); color: #e9d5ff; }
+
+    .ep-latency { display: flex; align-items: baseline; gap: 6px; }
+    .ep-latency b { font-size: clamp(26px, 6vw, 34px); line-height: 1; letter-spacing: -1px; font-weight: 800; }
+    .ep-latency span { font-size: 13px; color: var(--muted); }
+    .ep-why { margin: 0; font-size: 13px; line-height: 1.4; }
+    .ep-foot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: auto; }
+    .ep-note { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+
+    .trend { display: flex; align-items: flex-end; gap: 3px; height: 26px; margin-top: 2px; }
+    .trend i { display: block; width: 7px; border-radius: 2px; background: rgba(255,255,255,0.35); }
+    .trend i.ok { background: #6ee7b7; }
+    .trend i.bad { background: #fda4af; }
+    .trend i.mid { background: #fde68a; }
+    .trend-empty { color: var(--muted); font-size: 11px; }
+
+    #balance .search-row { background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+    .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+    .stat-box {
+      border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+      padding: 12px 14px; min-width: 0;
+    }
+    .stat-box b { display: block; font-size: 22px; letter-spacing: -0.6px; overflow-wrap: anywhere; }
+    .stat-box span { color: var(--muted); font-size: 12px; }
+
+    .note-card {
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      padding: 14px 16px; margin-top: 12px;
+    }
+    .note-card p { margin: 0 0 10px; font-size: 14px; }
+    .note-card p:last-child { margin-bottom: 0; }
+    code { background: rgba(0,0,0,0.22); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }
+
+    @media (max-width: 720px) {
+      .hero { padding: 16px; }
+      .hero-num b { font-size: 40px; }
+      .ep-grid { grid-template-columns: 1fr; }
+      .hero-actions { width: 100%; }
+      #run { width: 100%; text-align: center; }
+    }
+  </style>
 </head>
 <body>
   <header>
     <div class="header-row">
       <div>
         <h1>RPC Radar</h1>
-        <p class="tagline">Which free Solana RPC endpoints can a browser actually use? Measured live, not guessed.</p>
+        <p class="tagline">Which free Solana RPC endpoints can a browser actually use? Measured live from this page, then kept as a trend.</p>
       </div>
     </div>
     <nav id="topnav">
       <a href="index.html">LP Lens</a>
-      <a href="#radar">Endpoints</a>
-      <a href="#balance">Balance check</a>
-      <a href="#why">Why this exists</a>
+      <a href="#summary" class="active">Radar</a>
+      <a href="#balance">Balance</a>
+      <a href="#method">Method</a>
     </nav>
   </header>
 
-  <section id="radar">
-    <h3>Public endpoints, tested from this browser</h3>
-    <p class="hint">Each row is a real JSON-RPC call from this page. Two methods are tested: <code>getBalance</code> (cheap) and <code>getTokenAccountsByOwner</code> (what a wallet scan needs).</p>
-    <div class="search-row">
-      <button id="run">Run the check</button>
+  <section id="summary">
+    <div class="hero">
+      <div class="hero-num"><b id="live-count">—</b><span id="live-of">of 6 live</span></div>
+      <div class="hero-body">
+        <p class="hero-line" id="hero-line">Run the check to see which free Solana endpoints answer this browser.</p>
+        <p class="hero-sub" id="hero-sub">Two calls per endpoint: <code>getBalance</code> (cheap) and <code>getTokenAccountsByOwner</code> (what a wallet scan needs).</p>
+      </div>
+      <div class="hero-actions">
+        <button id="run">Run the check</button>
+        <span class="stamp" id="stamp">not run yet</span>
+      </div>
     </div>
-    <div id="out"></div>
+  </section>
+
+  <section id="endpoints">
+    <h3>Endpoints</h3>
+    <p class="hint">Green answers, red refuses, amber never replied. Latency is one request, not a benchmark. The bars under each card are your last runs, so a flaky provider shows up as a gap instead of a surprise.</p>
+    <div class="ep-grid" id="grid"></div>
   </section>
 
   <section id="balance">
     <h3>Balance check (read-only)</h3>
-    <p class="hint">Paste any Solana address. The page reads the balance from the fastest endpoint that answered above. No wallet connection, no signature, no key.</p>
+    <p class="hint">Paste any Solana address. The balance is read from the fastest endpoint that answered above. No wallet connection, no signature, no key.</p>
     <div class="search-row">
       <input id="addr" type="text" placeholder="Solana address (e.g. 9WzD…)" autocomplete="off" spellcheck="false" />
       <button id="bal">Read balance</button>
@@ -42,10 +179,13 @@
     <div id="balout"></div>
   </section>
 
-  <section id="why">
-    <h3>Why this exists</h3>
-    <p>The LP Lens live demo lost its wallet scan when the free public RPCs started refusing browser requests. The code was fine; the endpoint was not. A page request carries an <code>Origin</code> header, and free providers answer it differently: one returns <code>403 Access forbidden</code>, another answers <code>getBalance</code> but blocks <code>getTokenAccountsByOwner</code>, a third refuses the connection outright.</p>
-    <p>So the fix is not "rewrite the wallet scan". It is: know which endpoint a browser can reach, use the best one, and degrade honestly when a method is refused. That is what this page measures, and what the full local version (<code>node server.js</code>) does not have to care about, because a server request has no Origin header.</p>
+  <section id="method">
+    <h3>Why this page exists</h3>
+    <div class="note-card">
+      <p>LP Lens lost its wallet scan on the live demo, and the code was fine. A page request carries an <code>Origin</code> header, and free Solana providers treat that differently: one answers <code>getBalance</code> but blocks <code>getTokenAccountsByOwner</code>, the official endpoint answers <code>403 Access forbidden</code>, one requires a paid plan before it will serve Solana at all, and two never complete the connection.</p>
+      <p>For an LP this is not a detail. Position sizes, pool reads and wallet holdings all travel through one of these endpoints. If your browser cannot reach it, the tool silently loses half its answers, which is how a planner ends up showing a pool that looks healthy because the data never arrived.</p>
+      <p>So the fix is not "rewrite the wallet scan". It is: know which endpoint a browser can reach, use the best one, and say honestly what could not be read. That is what this page measures, and what the full local version (<code>node server.js</code>) does not have to worry about, because a server request has no Origin header.</p>
+    </div>
   </section>
 
   <footer>
@@ -54,75 +194,147 @@
 
   <script>
   const ENDPOINTS = [
-    'https://solana-rpc.publicnode.com',
-    'https://api.mainnet-beta.solana.com',
-    'https://api.mainnet.solana.com',
-    'https://solana.drpc.org',
-    'https://solana.api.onfinality.io/public',
-    'https://solana-mainnet.public.blastapi.io',
+    { url: 'https://solana-rpc.publicnode.com', why: 'Answers browser reads, so the demo uses it for balances. Token accounts are refused.' },
+    { url: 'https://api.mainnet-beta.solana.com', why: 'The endpoint most Solana tutorials use. It refuses browser requests outright.' },
+    { url: 'https://api.mainnet.solana.com', why: 'The legacy alias of the official endpoint, with the same refusal.' },
+    { url: 'https://solana.drpc.org', why: 'Free plan excludes Solana, so it fails before the browser even matters.' },
+    { url: 'https://solana.api.onfinality.io/public', why: 'No cross-origin headers, so the browser blocks the call itself.' },
+    { url: 'https://solana-mainnet.public.blastapi.io', why: 'Same story: the connection never completes from a page.' },
   ];
   const SAMPLE = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
   const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
-  let best = null;
+  const HISTORY_KEY = 'lplens-radar-v1';
+  const TIMEOUT_MS = 8000;
 
   const $ = (s) => document.querySelector(s);
+  let best = null;
 
   async function call(endpoint, method, params) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     const t0 = performance.now();
-    const r = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    });
-    const ms = Math.round(performance.now() - t0);
-    const j = await r.json().catch(() => ({}));
-    if (j.error) {
-      const e = new Error(j.error.message || 'error');
-      e.status = r.status;
+    try {
+      const r = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        signal: ctrl.signal,
+      });
+      const ms = Math.round(performance.now() - t0);
+      const j = await r.json().catch(() => ({}));
+      if (j.error) {
+        const e = new Error(j.error.message || 'error');
+        e.status = r.status;
+        throw e;
+      }
+      return { result: j.result, ms };
+    } catch (e) {
+      if (e.name === 'AbortError') { const t = new Error('no reply in ' + (TIMEOUT_MS / 1000) + 's'); t.timeout = true; throw t; }
       throw e;
+    } finally {
+      clearTimeout(timer);
     }
-    return { result: j.result, ms };
+  }
+
+  function history() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch (_) { return []; }
+  }
+  function saveHistory(run) {
+    const h = history();
+    h.push(run);
+    while (h.length > 12) h.shift();
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
+  }
+
+  function stateOf(row) {
+    if (row.balance) return 'live';
+    if (row.timeout) return 'timeout';
+    return 'blocked';
+  }
+
+  function trendFor(url) {
+    const runs = history().slice(-8);
+    if (!runs.length) return '<span class="trend-empty">no history yet</span>';
+    const max = Math.max(1, ...runs.map((r) => (r.rows[url] || {}).ms || 0));
+    return runs.map((r) => {
+      const row = r.rows[url] || {};
+      if (row.balance) {
+        const h = Math.max(4, Math.round(((row.ms || 1) / max) * 26));
+        return '<i class="ok" style="height:' + h + 'px" title="' + (row.ms || 0) + ' ms"></i>';
+      }
+      if (row.timeout) return '<i class="mid" style="height:26px" title="no reply"></i>';
+      return '<i class="bad" style="height:26px" title="refused"></i>';
+    }).join('');
+  }
+
+  function card(ep, row) {
+    const tested = Object.keys(row).length > 0;
+    const state = tested ? stateOf(row) : 'idle';
+    const label = !tested ? 'not tested' : state === 'live' ? 'answers' : state === 'timeout' ? 'no reply' : 'refused';
+    const latency = row.balance ? '<div class="ep-latency"><b>' + row.ms + '</b><span>ms</span></div>' : '';
+    const tokens = !tested ? '' : row.tokens
+      ? '<span class="chip chip-good">token accounts ok</span>'
+      : '<span class="chip chip-bad">token accounts blocked</span>';
+    return '<article class="ep-card is-' + state + '">'
+      + '<div class="ep-head"><div class="ep-name">' + ep.url.replace('https://', '') + '<small>' + (row.endpointHost || '') + '</small></div>'
+      + '<span class="pill pill-' + state + '">' + label + '</span></div>'
+      + latency
+      + '<p class="ep-why">' + ep.why + '</p>'
+      + '<div class="ep-foot">' + tokens + '<span class="ep-note">' + (row.note || (row.balance ? 'ok' : '')) + '</span></div>'
+      + '<div class="trend" aria-hidden="true">' + trendFor(ep.url) + '</div>'
+      + '</article>';
+  }
+
+  function render(rows, checkedAt) {
+    const grid = $('#grid');
+    grid.innerHTML = ENDPOINTS.map((ep) => card(ep, rows[ep.url] || {})).join('');
+    const live = ENDPOINTS.filter((ep) => (rows[ep.url] || {}).balance).length;
+    const tokensOk = ENDPOINTS.filter((ep) => (rows[ep.url] || {}).tokens).length;
+    const anyTested = ENDPOINTS.some((ep) => Object.keys(rows[ep.url] || {}).length > 0);
+    $('#live-count').textContent = anyTested ? live : '—';
+    $('#live-of').textContent = 'of ' + ENDPOINTS.length + ' live';
+    let line;
+    if (!anyTested) line = 'Run the check to see which free Solana endpoints answer this browser.';
+    else if (live === 0) line = 'No free endpoint answered this browser. Every Solana read in the app needs a server-side call.';
+    else if (live === ENDPOINTS.length) line = 'All endpoints answered. The browser can read balances without a proxy.';
+    else line = 'Only ' + live + ' of ' + ENDPOINTS.length + ' free Solana endpoints answer a browser. ' + tokensOk + ' of ' + ENDPOINTS.length + ' allow reading token accounts, which is what a wallet scan needs.';
+    $('#hero-line').textContent = line;
+    $('#stamp').textContent = 'checked ' + new Date(checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
   async function run() {
-    const out = $('#out');
-    out.innerHTML = '<p class="hint">Probing six endpoints, two calls each…</p>';
-    const rows = [];
-    for (const endpoint of ENDPOINTS) {
-      const row = { endpoint, balance: false, tokens: false, ms: null, note: '' };
+    const btn = $('#run');
+    btn.disabled = true;
+    btn.textContent = 'Checking…';
+    $('#hero-line').textContent = 'Calling six endpoints, two methods each…';
+    const rows = {};
+    for (const ep of ENDPOINTS) {
+      const row = { balance: false, tokens: false, ms: null, note: '', timeout: false };
       try {
-        const r = await call(endpoint, 'getBalance', [SAMPLE]);
+        const r = await call(ep.url, 'getBalance', [SAMPLE]);
         row.balance = true;
         row.ms = r.ms;
       } catch (e) {
+        row.timeout = !!e.timeout;
         row.note = e.status === 403 ? 'HTTP 403' : (e.message || 'blocked');
       }
       try {
-        await call(endpoint, 'getTokenAccountsByOwner', [SAMPLE, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed' }]);
+        await call(ep.url, 'getTokenAccountsByOwner', [SAMPLE, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed' }]);
         row.tokens = true;
       } catch (e) {
         if (!row.note) row.note = e.status === 403 ? 'HTTP 403' : (e.message || 'blocked');
       }
-      rows.push(row);
+      rows[ep.url] = row;
+      render(rows, Date.now()); // progressive: each card fills in as it answers
     }
-    const usable = rows.filter((r) => r.balance);
-    usable.sort((a, b) => (a.ms || 9e9) - (b.ms || 9e9));
-    best = usable[0] || null;
-    const trs = rows.map((r) => `<tr>
-      <td><code>${r.endpoint.replace('https://', '')}</code></td>
-      <td>${r.balance ? '<span class="badge">answers</span>' : '<span class="badge badge-danger">blocked</span>'}</td>
-      <td>${r.tokens ? '<span class="badge">answers</span>' : '<span class="badge badge-danger">blocked</span>'}</td>
-      <td>${r.ms != null ? r.ms + ' ms' : '—'}</td>
-      <td class="meta">${r.note || ''}</td>
-    </tr>`).join('');
-    out.innerHTML = `
-      <div class="stats entry-stats">
-        <div class="stat"><b>${usable.length}/${rows.length}</b><span>answer getBalance</span></div>
-        <div class="stat"><b>${rows.filter((r) => r.tokens).length}</b><span>allow token accounts</span></div>
-        <div class="stat"><b>${best ? best.endpoint.replace('https://', '') : '—'}</b><span>fastest reachable</span></div>
-      </div>
-      <table><tr><th>Endpoint</th><th>getBalance</th><th>Token accounts</th><th>Latency</th><th>What it said</th></tr>${trs}</table>
-      <p class="hint">Measured just now from this browser. Latency is one request, not a benchmark; the point is reachability, which changes per provider and per method.</p>`;
+    best = ENDPOINTS
+      .map((ep) => ({ url: ep.url, ms: rows[ep.url].ms, ok: rows[ep.url].balance }))
+      .filter((x) => x.ok)
+      .sort((a, b) => a.ms - b.ms)[0] || null;
+    saveHistory({ t: Date.now(), rows });
+    render(rows, Date.now());
+    btn.disabled = false;
+    btn.textContent = 'Run again';
   }
 
   async function readBalance() {
@@ -132,29 +344,35 @@
       out.innerHTML = '<p class="error">That does not look like a Solana address (base58, 32-44 chars).</p>';
       return;
     }
-    const order = best ? [best.endpoint, ...ENDPOINTS.filter((e) => e !== best.endpoint)] : ENDPOINTS;
+    const order = best ? [best.url, ...ENDPOINTS.map((e) => e.url).filter((u) => u !== best.url)] : ENDPOINTS.map((e) => e.url);
     out.innerHTML = '<p class="hint">Reading balance…</p>';
     let lastErr = null;
     for (const endpoint of order) {
       try {
         const r = await call(endpoint, 'getBalance', [addr]);
         const sol = (r.result.value || 0) / 1e9;
-        out.innerHTML = `
-          <div class="stats entry-stats">
-            <div class="stat"><b>${sol.toLocaleString(undefined, { maximumFractionDigits: 4 })} SOL</b><span>balance</span></div>
-            <div class="stat"><b>${endpoint.replace('https://', '')}</b><span>endpoint</span></div>
-            <div class="stat"><b>${r.ms} ms</b><span>round trip</span></div>
-          </div>
-          <p class="hint">Token balances are not read here: that needs <code>getTokenAccountsByOwner</code>, which most free endpoints refuse to a browser. Open <a href="https://solscan.io/account/${addr}" target="_blank" rel="noopener">this wallet on Solscan</a> for the full picture, or run LP Lens locally for the full scan.</p>`;
+        out.innerHTML = '<div class="stat-row">'
+          + '<div class="stat-box"><b>' + sol.toLocaleString(undefined, { maximumFractionDigits: 4 }) + ' SOL</b><span>balance</span></div>'
+          + '<div class="stat-box"><b>' + endpoint.replace('https://', '') + '</b><span>endpoint used</span></div>'
+          + '<div class="stat-box"><b>' + r.ms + ' ms</b><span>round trip</span></div>'
+          + '</div>'
+          + '<p class="hint" style="margin-top:10px">Token balances are not read here: that needs <code>getTokenAccountsByOwner</code>, which no free endpoint above allows a browser. Open <a href="https://solscan.io/account/' + addr + '" target="_blank" rel="noopener">this wallet on Solscan</a> for the full picture, or run LP Lens locally for the full scan.</p>';
         return;
       } catch (e) { lastErr = e; }
     }
-    out.innerHTML = `<p class="error">No endpoint answered: ${lastErr ? lastErr.message : 'all failed'}</p>`;
+    out.innerHTML = '<p class="error">No endpoint answered: ' + (lastErr ? lastErr.message : 'all failed') + '</p>';
   }
 
   $('#run').onclick = run;
   $('#bal').onclick = readBalance;
   $('#addr').addEventListener('keydown', (e) => e.key === 'Enter' && readBalance());
+
+  // Show the last stored run immediately, so the page is never a blank table.
+  (function init() {
+    const h = history();
+    if (h.length) render(h[h.length - 1].rows, h[h.length - 1].t);
+    else render({}, Date.now());
+  })();
   </script>
 </body>
 </html>
