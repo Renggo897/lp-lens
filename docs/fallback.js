@@ -108,23 +108,87 @@
     };
   }
 
-  const RPCS = ['https://api.mainnet-beta.solana.com', 'https://api.mainnet.solana.com'];
+  // Free public Solana RPC endpoints, best-for-browser first. Which of these a
+  // browser can actually use depends on the provider: several answer 403 when
+  // the request carries an Origin header, and some allow cheap methods
+  // (getBalance) while refusing heavier ones (getTokenAccountsByOwner). The RPC
+  // radar measures that live instead of guessing.
+  const RPCS = [
+    'https://solana-rpc.publicnode.com',
+    'https://api.mainnet-beta.solana.com',
+    'https://api.mainnet.solana.com',
+  ];
+
+  async function rpcCall(endpoint, method, params) {
+    const t0 = performance.now();
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    const ms = Math.round(performance.now() - t0);
+    const j = await r.json().catch(() => ({}));
+    if (j.error) {
+      const err = new Error(j.error.message || 'error');
+      err.status = r.status;
+      err.ms = ms;
+      throw err;
+    }
+    return { result: j.result, ms, status: r.status };
+  }
+
   async function rpc(method, params) {
     let lastErr = null;
     for (const endpoint of RPCS) {
       try {
-        const r = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        });
-        if (r.status === 429) { lastErr = new Error('rate limited'); continue; }
-        const j = await r.json().catch(() => ({}));
-        if (j.error) { lastErr = new Error(`Solana RPC: ${j.error.message || 'error'}`); continue; }
-        return j.result;
+        const { result } = await rpcCall(endpoint, method, params);
+        return result;
       } catch (e) { lastErr = e; }
     }
     throw new Error(`Solana RPC unavailable: ${lastErr ? lastErr.message : 'all endpoints failed'}`);
+  }
+
+  // --- RPC radar: what a browser can actually reach --------------------------
+  const RADAR_ENDPOINTS = [
+    'https://solana-rpc.publicnode.com',
+    'https://api.mainnet-beta.solana.com',
+    'https://api.mainnet.solana.com',
+    'https://solana.drpc.org',
+    'https://solana.api.onfinality.io/public',
+    'https://solana-mainnet.public.blastapi.io',
+  ];
+  // A wallet with real balances, used only to ask each endpoint for public data.
+  const RADAR_ADDRESS = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+
+  async function rpcRadar() {
+    const rows = [];
+    for (const endpoint of RADAR_ENDPOINTS) {
+      const row = { endpoint, balance: 'fail', tokenAccounts: 'fail', ms: null, note: '' };
+      try {
+        const r = await rpcCall(endpoint, 'getBalance', [RADAR_ADDRESS]);
+        row.balance = 'ok';
+        row.ms = r.ms;
+      } catch (e) {
+        row.note = e.status === 403 ? 'HTTP 403' : (e.message || 'blocked');
+      }
+      try {
+        await rpcCall(endpoint, 'getTokenAccountsByOwner',
+          [RADAR_ADDRESS, { programId: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA' }, { encoding: 'jsonParsed' }]);
+        row.tokenAccounts = 'ok';
+      } catch (e) {
+        if (!row.note) row.note = e.status === 403 ? 'HTTP 403' : (e.message || 'blocked');
+      }
+      rows.push(row);
+    }
+    const usable = rows.filter((r) => r.balance === 'ok');
+    const fastest = usable.slice().sort((a, b) => (a.ms == null ? 9e9 : a.ms) - (b.ms == null ? 9e9 : b.ms))[0];
+    return {
+      rows,
+      usableCount: usable.length,
+      walletScanUsable: rows.filter((r) => r.tokenAccounts === 'ok').length,
+      best: fastest ? fastest.endpoint : null,
+      checkedAt: new Date().toISOString(),
+    };
   }
 
   function showBadge() {
@@ -141,8 +205,22 @@
     try {
       return await walletPositionsInner(addr);
     } catch (e) {
-      // Free public Solana RPCs reject cross-origin browser calls now
-      // (403 with an Origin header). Server-side they still work keyless.
+      // Token-account reads are the part free endpoints refuse to a browser;
+      // getBalance usually still answers. Degrade to a balance-only scan
+      // instead of failing the whole thing.
+      let bal = null;
+      try { bal = await rpc('getBalance', [addr]); } catch (_) { bal = null; }
+      if (bal && typeof bal.value === 'number') {
+        return {
+          address: addr,
+          partial: true,
+          solBalance: Math.round((bal.value / 1e9) * 10000) / 10000,
+          tokenAccounts: 0, scanned: 0, pricedCount: 0,
+          positions: [], lpCount: 0, lpValueUsd: 0,
+          coverageNote: 'Balance-only scan. Listing token balances needs getTokenAccountsByOwner, which the free public RPCs refuse for browser requests, so LP tokens are not shown here. Run the repo locally (node server.js) for the full scan, or check the RPC radar above to see which endpoints a browser can reach.',
+          solscanUrl: `https://solscan.io/account/${addr}`,
+        };
+      }
       throw new Error('Wallet scan needs the full local version: free public Solana RPCs no longer accept direct browser requests. Run the repo locally (node server.js) and the same scan works, keyless, from the server side.');
     }
   }
@@ -335,6 +413,10 @@
 
     if (parts[1] === 'wallet' && parts[2] && parts[3] === 'positions') {
       return walletPositions(parts[2]);
+    }
+
+    if (parts[1] === 'rpc-radar') {
+      return rpcRadar();
     }
 
     if (parts[1] === 'movers') {
