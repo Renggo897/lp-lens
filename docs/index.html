@@ -23,6 +23,7 @@
       <a href="#h2h-section">VS</a>
       <a href="#simulator">Simulator</a>
       <a href="#wallet-section">Wallet</a>
+      <a href="#radar-section">RPC</a>
       <a href="#watchlist-section">Saved</a>
     </nav>
   </header>
@@ -169,6 +170,15 @@
     <div id="wallet-output"></div>
   </section>
 
+  <section id="radar-section">
+    <h3>RPC radar — what a browser can actually reach</h3>
+    <p class="hint">Every Solana read goes through an RPC endpoint. The free public ones treat browser requests differently: some answer, some return 403, and some serve a cheap <code>getBalance</code> while refusing <code>getTokenAccountsByOwner</code>. Check the endpoints before you blame your own code.</p>
+    <div class="search-row">
+      <button id="radar-run">Check endpoints</button>
+    </div>
+    <div id="radar-output"></div>
+  </section>
+
   <section id="watchlist-section" class="hidden">
     <h3>Watchlist</h3>
     <div id="watchlist"></div>
@@ -179,8 +189,8 @@
   </footer>
 
   <script src="vendor/planner.js?v=6"></script>
-  <script src="fallback.js?v=6"></script>
-  <script src="app.js?v=7"></script>
+  <script src="fallback.js?v=7"></script>
+  <script src="app.js?v=8"></script>
   <div id="card-modal" class="hidden">
     <div id="card-modal-inner">
       <canvas id="card-canvas" width="1200" height="630"></canvas>
