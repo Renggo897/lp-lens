@@ -858,6 +858,14 @@ async function runWallet() {
   out.innerHTML = '<p class="hint">Scanning public on-chain data…</p>';
   try {
     const d = await api(`/api/wallet/${addr}/positions`);
+    if (d.partial) {
+      out.innerHTML = `
+        <div class="stats entry-stats">
+          <div class="stat"><b>${d.solBalance.toLocaleString()} SOL</b><span>SOL balance</span></div>
+        </div>
+        <div class="risk-banner"><b>Balance only:</b> ${d.coverageNote}</div>`;
+      return;
+    }
     const rows = d.positions.slice(0, 25).map((x) => `<tr>
       <td>${logoHtml(x.image, x.symbol)} ${x.name || '—'} <span class="meta">${x.symbol || ''}</span> ${x.isLp ? '<span class="chip chip-warn">LP token</span>' : ''}</td>
       <td>${x.amount >= 1000 ? x.amount.toLocaleString(undefined, { maximumFractionDigits: 2 }) : Number(x.amount.toPrecision(4))}</td>
@@ -887,6 +895,33 @@ async function runWallet() {
 }
 $('#wallet-run').onclick = runWallet;
 $('#wallet-input').addEventListener('keydown', (e) => e.key === 'Enter' && runWallet());
+
+// --- RPC radar: what a browser can actually reach ----------------------------
+async function runRpcRadar() {
+  const out = $('#radar-output');
+  out.innerHTML = '<p class="hint">Probing public Solana RPC endpoints from this browser…</p>';
+  try {
+    const d = await api('/api/rpc-radar');
+    const rows = d.rows.map((r) => `<tr>
+      <td><code>${r.endpoint.replace('https://', '')}</code></td>
+      <td>${r.balance === 'ok' ? '<span class="badge">answers</span>' : '<span class="badge badge-danger">blocked</span>'}</td>
+      <td>${r.tokenAccounts === 'ok' ? '<span class="badge">answers</span>' : '<span class="badge badge-danger">blocked</span>'}</td>
+      <td>${r.ms != null ? r.ms + ' ms' : '—'}</td>
+      <td class="meta">${r.note || ''}</td>
+    </tr>`).join('');
+    out.innerHTML = `
+      <div class="stats entry-stats">
+        <div class="stat"><b>${d.usableCount}/${d.rows.length}</b><span>answer getBalance</span></div>
+        <div class="stat"><b>${d.walletScanUsable}</b><span>allow token accounts</span></div>
+        <div class="stat"><b>${d.best ? d.best.replace('https://', '') : '—'}</b><span>fastest reachable</span></div>
+      </div>
+      <table><tr><th>Endpoint</th><th>getBalance</th><th>Token accounts</th><th>Latency</th><th>What it said</th></tr>${rows}</table>
+      <p class="hint">Measured just now from this browser. A request from a page carries an <code>Origin</code> header, and free providers may refuse it outright, rate-limit it, or answer cheap methods while blocking heavier ones. That is why the wallet scan degrades to a balance here.</p>`;
+  } catch (e) {
+    out.innerHTML = `<p class="error">${e.message}</p>`;
+  }
+}
+$('#radar-run').onclick = runRpcRadar;
 
 
 
