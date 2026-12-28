@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RPC Radar — LP Lens</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><circle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%2358e1b0%22/></svg>" />
+  <link rel="stylesheet" href="style.css?v=7" />
+</head>
+<body>
+  <header>
+    <div class="header-row">
+      <div>
+        <h1>RPC Radar</h1>
+        <p class="tagline">Which free Solana RPC endpoints can a browser actually use? Measured live, not guessed.</p>
+      </div>
+    </div>
+    <nav id="topnav">
+      <a href="index.html">LP Lens</a>
+      <a href="#radar">Endpoints</a>
+      <a href="#balance">Balance check</a>
+      <a href="#why">Why this exists</a>
+    </nav>
+  </header>
+
+  <section id="radar">
+    <h3>Public endpoints, tested from this browser</h3>
+    <p class="hint">Each row is a real JSON-RPC call from this page. Two methods are tested: <code>getBalance</code> (cheap) and <code>getTokenAccountsByOwner</code> (what a wallet scan needs).</p>
+    <div class="search-row">
+      <button id="run">Run the check</button>
+    </div>
+    <div id="out"></div>
+  </section>
+
+  <section id="balance">
+    <h3>Balance check (read-only)</h3>
+    <p class="hint">Paste any Solana address. The page reads the balance from the fastest endpoint that answered above. No wallet connection, no signature, no key.</p>
+    <div class="search-row">
+      <input id="addr" type="text" placeholder="Solana address (e.g. 9WzD…)" autocomplete="off" spellcheck="false" />
+      <button id="bal">Read balance</button>
+    </div>
+    <div id="balout"></div>
+  </section>
+
+  <section id="why">
+    <h3>Why this exists</h3>
+    <p>The LP Lens live demo lost its wallet scan when the free public RPCs started refusing browser requests. The code was fine; the endpoint was not. A page request carries an <code>Origin</code> header, and free providers answer it differently: one returns <code>403 Access forbidden</code>, another answers <code>getBalance</code> but blocks <code>getTokenAccountsByOwner</code>, a third refuses the connection outright.</p>
+    <p>So the fix is not "rewrite the wallet scan". It is: know which endpoint a browser can reach, use the best one, and degrade honestly when a method is refused. That is what this page measures, and what the full local version (<code>node server.js</code>) does not have to care about, because a server request has no Origin header.</p>
+  </section>
+
+  <footer>
+    <p>Public data only. No keys, no signatures, no cost. <a href="index.html">Back to LP Lens</a>.</p>
+  </footer>
+
+  <script>
+  const ENDPOINTS = [
+    'https://solana-rpc.publicnode.com',
+    'https://api.mainnet-beta.solana.com',
+    'https://api.mainnet.solana.com',
+    'https://solana.drpc.org',
+    'https://solana.api.onfinality.io/public',
+    'https://solana-mainnet.public.blastapi.io',
+  ];
+  const SAMPLE = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
+  const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+  let best = null;
+
+  const $ = (s) => document.querySelector(s);
+
+  async function call(endpoint, method, params) {
+    const t0 = performance.now();
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    const ms = Math.round(performance.now() - t0);
+    const j = await r.json().catch(() => ({}));
+    if (j.error) {
+      const e = new Error(j.error.message || 'error');
+      e.status = r.status;
+      throw e;
+    }
+    return { result: j.result, ms };
+  }
+
+  async function run() {
+    const out = $('#out');
+    out.innerHTML = '<p class="hint">Probing six endpoints, two calls each…</p>';
+    const rows = [];
+    for (const endpoint of ENDPOINTS) {
+      const row = { endpoint, balance: false, tokens: false, ms: null, note: '' };
+      try {
+        const r = await call(endpoint, 'getBalance', [SAMPLE]);
+        row.balance = true;
+        row.ms = r.ms;
+      } catch (e) {
+        row.note = e.status === 403 ? 'HTTP 403' : (e.message || 'blocked');
+      }
+      try {
+        await call(endpoint, 'getTokenAccountsByOwner', [SAMPLE, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed' }]);
+        row.tokens = true;
+      } catch (e) {
+        if (!row.note) row.note = e.status === 403 ? 'HTTP 403' : (e.message || 'blocked');
+      }
+      rows.push(row);
+    }
+    const usable = rows.filter((r) => r.balance);
+    usable.sort((a, b) => (a.ms || 9e9) - (b.ms || 9e9));
+    best = usable[0] || null;
+    const trs = rows.map((r) => `<tr>
+      <td><code>${r.endpoint.replace('https://', '')}</code></td>
+      <td>${r.balance ? '<span class="badge">answers</span>' : '<span class="badge badge-danger">blocked</span>'}</td>
+      <td>${r.tokens ? '<span class="badge">answers</span>' : '<span class="badge badge-danger">blocked</span>'}</td>
+      <td>${r.ms != null ? r.ms + ' ms' : '—'}</td>
+      <td class="meta">${r.note || ''}</td>
+    </tr>`).join('');
+    out.innerHTML = `
+      <div class="stats entry-stats">
+        <div class="stat"><b>${usable.length}/${rows.length}</b><span>answer getBalance</span></div>
+        <div class="stat"><b>${rows.filter((r) => r.tokens).length}</b><span>allow token accounts</span></div>
+        <div class="stat"><b>${best ? best.endpoint.replace('https://', '') : '—'}</b><span>fastest reachable</span></div>
+      </div>
+      <table><tr><th>Endpoint</th><th>getBalance</th><th>Token accounts</th><th>Latency</th><th>What it said</th></tr>${trs}</table>
+      <p class="hint">Measured just now from this browser. Latency is one request, not a benchmark; the point is reachability, which changes per provider and per method.</p>`;
+  }
+
+  async function readBalance() {
+    const out = $('#balout');
+    const addr = $('#addr').value.trim();
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)) {
+      out.innerHTML = '<p class="error">That does not look like a Solana address (base58, 32-44 chars).</p>';
+      return;
+    }
+    const order = best ? [best.endpoint, ...ENDPOINTS.filter((e) => e !== best.endpoint)] : ENDPOINTS;
+    out.innerHTML = '<p class="hint">Reading balance…</p>';
+    let lastErr = null;
+    for (const endpoint of order) {
+      try {
+        const r = await call(endpoint, 'getBalance', [addr]);
+        const sol = (r.result.value || 0) / 1e9;
+        out.innerHTML = `
+          <div class="stats entry-stats">
+            <div class="stat"><b>${sol.toLocaleString(undefined, { maximumFractionDigits: 4 })} SOL</b><span>balance</span></div>
+            <div class="stat"><b>${endpoint.replace('https://', '')}</b><span>endpoint</span></div>
+            <div class="stat"><b>${r.ms} ms</b><span>round trip</span></div>
+          </div>
+          <p class="hint">Token balances are not read here: that needs <code>getTokenAccountsByOwner</code>, which most free endpoints refuse to a browser. Open <a href="https://solscan.io/account/${addr}" target="_blank" rel="noopener">this wallet on Solscan</a> for the full picture, or run LP Lens locally for the full scan.</p>`;
+        return;
+      } catch (e) { lastErr = e; }
+    }
+    out.innerHTML = `<p class="error">No endpoint answered: ${lastErr ? lastErr.message : 'all failed'}</p>`;
+  }
+
+  $('#run').onclick = run;
+  $('#bal').onclick = readBalance;
+  $('#addr').addEventListener('keydown', (e) => e.key === 'Enter' && readBalance());
+  </script>
+</body>
+</html>
